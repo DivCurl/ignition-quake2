@@ -1,0 +1,17 @@
+--- src/server/sv_conless.c
++++ src/server/sv_conless.c
+@@ -234,7 +234,13 @@
+ 			((cl->netchan.qport == qport) ||
+ 			 (adr.port == cl->netchan.remote_address.port)))
+ 		{
+-			if (!NET_IsLocalAddress(adr))
++			/* id's rule: a reconnect from the same address takes the
++			   slot over (keeping the player's body and inventory), but not
++			   within 3 seconds of the last connect. The gateway gives each
++			   player's session its own address, so a reconnect is that
++			   player coming back (a page reload). */
++			if (!NET_IsLocalAddress(adr) &&
++				(svs.realtime - cl->lastconnect) < 3000)
+ 			{
+ 				Com_DPrintf("%s:reconnect rejected : too soon\n",
+ 						NET_AdrToString(adr));

@@ -1,0 +1,29 @@
+--- src/common/frame.c	2026-11-28 07:47:15.532020300 -0500
++++ src/common/frame.c	2026-11-28 07:47:23.641642700 -0500
+@@ -426,7 +426,9 @@
+ 	Com_Printf("*************************************\n\n");
+ 
+ 	// Call the main loop
++#ifndef HEADLESS
+ 	Qcommon_Mainloop();
++#endif
+ }
+ 
+ #ifndef DEDICATED_ONLY
+@@ -827,3 +829,16 @@
+ 
+ 	Cmd_Shutdown();
+ }
++
++#ifdef HEADLESS
++/*
++ * Headless build: the host drives the engine one call at a time, so
++ * Qcommon_Init returns instead of entering the main loop, and each call
++ * runs one pass of it with the real elapsed time and no sleep.
++ */
++void
++Qcommon_HeadlessFrame(int usec)
++{
++	Qcommon_Frame(usec);
++}
++#endif

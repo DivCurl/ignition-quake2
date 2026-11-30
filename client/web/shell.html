@@ -1,0 +1,96 @@
+<!doctype html>
+<!-- Copyright (C) 2026 Mike Dillmann (DivCurl). GNU General Public License v3 or later; see LICENSE.
+     The play page: client/play.js. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Ignition Quake II</title>
+    <!-- This page's build (stamped by scripts/build-client.sh), its game, and the renderer choice
+         (client/renderer.js), which moves to the other build's page if that one is chosen -->
+    <script>
+      window.Q2_CLIENT_BUILD = '@CLIENT_BUILD@';
+      window.Q2_RENDERER = '@CLIENT_RENDERER@';
+      window.Q2_WASM = '@CLIENT_WASM@';
+      window.Q2_GAME = (function () {
+        var g = new URLSearchParams(location.search).get('game');
+        return g && /^[A-Za-z0-9_-]{1,64}$/.test(g) ? g : null;
+      })();
+      // Its game folder: baseq2, or a mission pack's ("xatrix", "rogue")
+      window.Q2_GAMEDIR = (function () {
+        var d = new URLSearchParams(location.search).get('gamedir');
+        return d && /^[a-z0-9_]{1,16}$/.test(d) ? d : 'baseq2';
+      })();
+      // The game on the gateway: from the start page (?game=), or, for the stand-alone harness, one
+      // per browser tab, kept across reloads and renderer switches
+      window.Q2_SESSION = window.Q2_SESSION || window.Q2_GAME || (function () {
+        var id = null;
+        try { id = sessionStorage.getItem('q2.session'); } catch (e) { /* no storage: a new game */ }
+        if (!id) {
+          id = Math.random().toString(36).slice(2, 12);
+          try { sessionStorage.setItem('q2.session', id); } catch (e) { /* this visit only */ }
+        }
+        return id;
+      })();
+    </script>
+    <script src="renderer.js"></script>
+    <style>
+      /* ignition-quake's play page: one bar, the game below it */
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      html, body { height: 100%; overflow: hidden; }
+      body { display: flex; flex-direction: column; background: #0d0d0d; color: #c8c8c8; font-family: 'Courier New', monospace; }
+      /* The game and its level first (up to their own width), then the links, then the status with
+         what is left: an equal share for each side clipped the level on a narrower window */
+      .bar { flex-shrink: 0; display: grid; grid-template-columns: minmax(0, max-content) auto minmax(0, 1fr); align-items: center; gap: 16px; padding: 6px 15px; background: #111; border-bottom: 1px solid #2a2a2a; color: #999; font-size: 12px; }
+      .bar-left { display: flex; align-items: center; gap: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .bar-left .game { color: #ddd; }
+      .bar-left img { height: 22px; width: auto; border-radius: 2px; }
+      .bar-mid { display: flex; gap: 14px; white-space: nowrap; }
+      .bar-right { text-align: right; white-space: nowrap; overflow: hidden; }
+      .bar-link { background: none; border: none; padding: 0; cursor: pointer; color: #e8a33d; font-family: inherit; font-size: 12px; letter-spacing: 1px; text-transform: uppercase; text-decoration: none; }
+      .bar-link:hover { color: #ffc266; text-decoration: underline; }
+      .stage { flex: 1; min-height: 0; position: relative; background: #000; overflow: hidden; }
+      /* Placed and sized by client/play.js; it must have no border or padding (mouse positions) */
+      #canvas { position: absolute; display: block; border: 0; padding: 0; outline: none; cursor: crosshair; }
+      .overlay { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 14px; background: rgba(0,0,0,.78); color: #ddd; font-size: 14px; letter-spacing: 1px; text-align: center; padding: 24px; }
+      .overlay b { color: #8a9a3a; font-size: 22px; letter-spacing: 6px; text-transform: uppercase; }
+      .overlay a { color: #e8a33d; text-decoration: none; }
+      .overlay a:hover { text-decoration: underline; }
+      .progress { width: 320px; max-width: 80%; height: 6px; background: #1a1a1a; border: 1px solid #333; }
+      .progress div { height: 100%; width: 0; background: #8a9a3a; }
+      #console { position: absolute; inset: 0; display: none; overflow: auto; background: rgba(0,0,0,.9); color: #bbb; font-size: 12px; padding: 12px; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <div class="bar">
+      <div class="bar-left"><img src="../static/quake2-icon.jpg" alt="" onerror="this.style.display='none'"><span class="game">Quake II</span><span id="map"></span></div>
+      <div class="bar-mid">
+        <a class="bar-link" href="../controls" target="_blank" rel="noopener">[Controls Help]</a>
+        <button class="bar-link" id="sound">[Sound: On]</button>
+        <button class="bar-link" id="fullscreen">[Fullscreen]</button>
+        <button class="bar-link" id="quicksave" disabled title="The game's quick save, as F6">[Quick Save]</button>
+        <button class="bar-link" id="end">[End Game]</button>
+        <a class="bar-link" href="../">[Back]</a>
+      </div>
+      <div class="bar-right" id="status">Loading...</div>
+    </div>
+    <div class="stage" id="stage">
+      <canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
+      <div class="overlay" id="loading" style="display:flex"><b>Quake II</b><span id="loadingText">Loading...</span>
+        <div class="progress" id="loadingBar" style="visibility:hidden"><div></div></div></div>
+      <div class="overlay" id="ended"><b id="endedTitle">Game ended</b><span id="endedText"></span>
+        <span><a href="" id="endedReload" style="display:none">Reload</a>&nbsp;&nbsp;<a href="../">Back to the start page</a></span></div>
+      <div id="console"></div>
+    </div>
+    <!-- The page's logic and Emscripten's Module (client/play.js); then the browser check
+         (client/check.js), which runs before any game data downloads. Nothing starts on a page that
+         is moving to the other build. -->
+    <script src="play.js"></script>
+    <script src="check.js"></script>
+    <script>
+      if (Q2Renderer.moving) Module.q2check = new Promise(function () {});
+      else Q2Check.install(Module);
+    </script>
+    {{{ SCRIPT }}}
+  </body>
+</html>

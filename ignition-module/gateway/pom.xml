@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0
+         http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.quake2.perspective</groupId>
+        <artifactId>quake2-perspective-parent</artifactId>
+        <version>1.0.0</version>
+    </parent>
+
+    <artifactId>quake2-perspective-gateway</artifactId>
+    <packaging>jar</packaging>
+    <name>Quake II Perspective - Gateway</name>
+
+    <dependencies>
+        <!-- The game servers (quake2.wasm + Chicory), the game data builder and the metrics.
+             Every engine is its own WebAssembly instance, so this is a plain dependency. -->
+        <dependency>
+            <groupId>com.quake2.perspective</groupId>
+            <artifactId>headless-renderer</artifactId>
+            <version>1.0.0</version>
+        </dependency>
+
+        <!-- Ignition SDK -->
+        <dependency>
+            <groupId>com.inductiveautomation.ignitionsdk</groupId>
+            <artifactId>ignition-common</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.inductiveautomation.ignitionsdk</groupId>
+            <artifactId>gateway-api</artifactId>
+        </dependency>
+
+        <!-- Jakarta Servlet API -->
+        <dependency>
+            <groupId>jakarta.servlet</groupId>
+            <artifactId>jakarta.servlet-api</artifactId>
+        </dependency>
+
+        <!-- Jetty WebSocket (provided: available in Ignition's Jetty 12.0.15 EE10 runtime) -->
+        <dependency>
+            <groupId>org.eclipse.jetty.ee10.websocket</groupId>
+            <artifactId>jetty-ee10-websocket-jetty-server</artifactId>
+            <version>12.0.15</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.jetty.websocket</groupId>
+            <artifactId>jetty-websocket-jetty-api</artifactId>
+            <version>12.0.15</version>
+            <scope>provided</scope>
+        </dependency>
+
+        <!-- Logging -->
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <finalName>gateway</finalName>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+            </resource>
+            <!-- This project's license and credits, served with the third-party license texts
+                 (src/main/resources/licenses/) at /system/quake2/licenses -->
+            <resource>
+                <directory>../..</directory>
+                <targetPath>licenses</targetPath>
+                <includes>
+                    <include>LICENSE</include>
+                    <include>CREDITS.md</include>
+                </includes>
+            </resource>
+            <!-- The browser client (scripts/build-client.sh): pages, scripts and both builds,
+                 served from the jar at /system/quake2/client/ -->
+            <resource>
+                <directory>../../client/build/web</directory>
+                <targetPath>client</targetPath>
+                <includes>
+                    <include>*.html</include>
+                    <include>*.js</include>
+                    <include>*.wasm</include>
+                    <include>build.json</include>
+                </includes>
+            </resource>
+        </resources>
+        <plugins>
+            <!-- Always rebuild gateway.jar: otherwise the previous shaded jar is reused as the
+                 shade input and its old quake2.wasm wins over the new one. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <version>3.4.1</version>
+                <configuration>
+                    <forceCreation>true</forceCreation>
+                </configuration>
+            </plugin>
+            <!-- One gateway.jar with headless-renderer (quake2.wasm), Chicory and ASM inside.
+                 Ignition 8.3 has its own, older ASM (9.7.1) on the gateway classpath, and module
+                 class loading finds the gateway's classes first; Chicory's compiler needs ASM 9.9.
+                 So ASM is relocated to a private package that can't collide. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+                <version>3.6.0</version>
+                <executions>
+                    <execution>
+                        <phase>package</phase>
+                        <goals><goal>shade</goal></goals>
+                        <configuration>
+                            <createDependencyReducedPom>false</createDependencyReducedPom>
+                            <relocations>
+                                <relocation>
+                                    <pattern>org.objectweb.asm</pattern>
+                                    <shadedPattern>com.quake2.shaded.asm</shadedPattern>
+                                </relocation>
+                            </relocations>
+                            <filters>
+                                <filter>
+                                    <artifact>*:*</artifact>
+                                    <excludes>
+                                        <exclude>module-info.class</exclude>
+                                        <exclude>META-INF/versions/*/module-info.class</exclude>
+                                        <exclude>META-INF/MANIFEST.MF</exclude>
+                                        <exclude>META-INF/*.SF</exclude>
+                                        <exclude>META-INF/*.DSA</exclude>
+                                        <exclude>META-INF/*.RSA</exclude>
+                                    </excludes>
+                                </filter>
+                            </filters>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

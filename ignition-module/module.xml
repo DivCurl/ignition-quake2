@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<modules>
+    <module>
+        <id>com.quake2.perspective</id>
+        <name>Ignition Quake II (Perspective)</name>
+        <description>Quake II's server running in the Ignition gateway, its client in the browser</description>
+        <vendor>Mike Dillmann (DivCurl)</vendor>
+        <vendorName>Mike Dillmann (DivCurl)</vendorName>
+        <version>1.0.0.2026113001</version>
+        <requiredIgnitionVersion>8.3.0</requiredIgnitionVersion>
+
+        <requiredFrameworkVersion>8</requiredFrameworkVersion>
+
+        <!-- One shaded jar: gateway code, the browser client, headless-renderer (quake2.wasm),
+             Chicory, and ASM relocated to com.quake2.shaded.asm (Ignition has its own, older ASM). -->
+        <jar scope="G">gateway.jar</jar>
+
+        <hook scope="G">com.quake2.gateway.GatewayHook</hook>
+    </module>
+</modules>

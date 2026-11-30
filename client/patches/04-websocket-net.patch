@@ -1,0 +1,52 @@
+--- src/backends/unix/network.c	2026-11-28 09:08:14.588932700 -0500
++++ src/backends/unix/network.c	2026-11-28 09:08:53.103397400 -0500
+@@ -69,6 +69,12 @@
+ char *multicast_interface = NULL;
+ 
+ static int NET_Socket(char *net_interface, int port, netsrc_t type, int family);
++
++#ifdef __EMSCRIPTEN__
++/* Packets to and from the gateway go over a WebSocket (client/net_websocket.c) */
++void HL_WsSendPacket(netsrc_t sock, int length, void *data, netadr_t to);
++qboolean HL_WsGetPacket(netsrc_t sock, netadr_t *net_from, sizebuf_t *net_message);
++#endif
+ static const char *NET_ErrorString(void);
+ 
+ static void
+@@ -527,6 +533,10 @@
+ 		return true;
+ 	}
+ 
++#ifdef __EMSCRIPTEN__
++	return HL_WsGetPacket(sock, net_from, net_message);
++#endif
++
+ 	for (protocol = 0; protocol < 3; protocol++)
+ 	{
+ 		if (protocol == 0)
+@@ -588,6 +598,14 @@
+ 	int net_socket;
+ 	int addr_size = sizeof(struct sockaddr_in);
+ 
++#ifdef __EMSCRIPTEN__
++	if (to.type != NA_LOOPBACK)
++	{
++		HL_WsSendPacket(sock, length, data, to);
++		return;
++	}
++#endif
++
+ 	switch (to.type)
+ 	{
+ 		case NA_LOOPBACK:
+@@ -773,6 +791,10 @@
+ void
+ NET_Config(qboolean multiplayer)
+ {
++#ifdef __EMSCRIPTEN__
++	return;	/* no sockets: the WebSocket is opened by the page */
++#endif
++
+ 	if (!multiplayer)
+ 	{
+ 		int i;

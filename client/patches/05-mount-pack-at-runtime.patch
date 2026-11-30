@@ -1,0 +1,127 @@
+--- src/common/header/common.h
++++ src/common/header/common.h
+@@ -722,6 +722,7 @@
+ int FS_LoadFile(const char *path, void **buffer);
+ qboolean FS_FileInGamedir(const char *file);
+ qboolean FS_AddPAKFromGamedir(const char *pak);
++qboolean FS_AddPackFile(const char *path);
+ const char* FS_GetNextRawPath(const char* lastRawPath);
+ char **FS_ListMods(int *nummods);
+ 
+--- src/common/filesystem.c
++++ src/common/filesystem.c
+@@ -850,6 +850,9 @@
+ 	return cur;
+ }
+ 
++/* Set while FS_AddPackFile mounts a pack during play: then only developers hear of it */
++static qboolean fs_quiet;
++
+ /*
+  * Takes an explicit (not game tree related) path to a pak file.
+  *
+@@ -933,7 +936,14 @@
+ 	pack->numFiles = numFiles;
+ 	pack->files = files;
+ 
+-	Com_Printf("Added packfile '%s' (%i files).\n", pack->name, numFiles);
++	if (fs_quiet)
++	{
++		Com_DPrintf("Added packfile '%s' (%i files).\n", pack->name, numFiles);
++	}
++	else
++	{
++		Com_Printf("Added packfile '%s' (%i files).\n", pack->name, numFiles);
++	}
+ 
+ 	return pack;
+ }
+@@ -1009,7 +1019,14 @@
+ 	pack->numFiles = numFiles;
+ 	pack->files = files;
+ 
+-	Com_Printf("Added packfile '%s' (%i files).\n", pack->name, numFiles);
++	if (fs_quiet)
++	{
++		Com_DPrintf("Added packfile '%s' (%i files).\n", pack->name, numFiles);
++	}
++	else
++	{
++		Com_Printf("Added packfile '%s' (%i files).\n", pack->name, numFiles);
++	}
+ 
+ 	return pack;
+ }
+@@ -1781,6 +1798,72 @@
+ 	return false;
+ }
+ 
++/* A search path of the base game's (baseq2) */
++static qboolean
++FS_IsBasePath(const fsSearchPath_t *s)
++{
++	const char *name = s->pack ? s->pack->name : s->path;
++	size_t len = strlen(name), blen = strlen("/" BASEDIRNAME);
++
++	return strstr(name, "/" BASEDIRNAME "/") != NULL ||
++		(len >= blen && strcmp(name + len - blen, "/" BASEDIRNAME) == 0);
++}
++
++/*
++ * Adds a pack (.pak or .pk3) at any path to the front of the search path,
++ * while the game runs: the browser client mounts the game data packs that
++ * arrive after start-up this way.
++ */
++qboolean
++FS_AddPackFile(const char *path)
++{
++	size_t len = strlen(path);
++
++	for (int i = 0; i < ARRLEN(fs_packtypes); i++)
++	{
++		size_t slen = strlen(fs_packtypes[i].suffix);
++		fsPack_t *pakfile = NULL;
++
++		if (len <= slen || Q_stricmp(path + len - slen, fs_packtypes[i].suffix))
++		{
++			continue;
++		}
++
++		fs_quiet = true;
++		pakfile = (fs_packtypes[i].format == PAK) ? FS_LoadPAK(path) : FS_LoadPK3(path);
++		fs_quiet = false;
++
++		if (pakfile == NULL)
++		{
++			return false;
++		}
++
++		fsSearchPath_t *search, **at = &fs_searchPaths;
++
++		FS_SortPack(pakfile);
++		search = Z_Malloc(sizeof(fsSearchPath_t));
++		search->pack = pakfile;
++
++		/* Playing a mission pack, a baseq2 pack goes after the mission
++		   pack's own paths, so the mission pack's files still win */
++		if (strstr(path, "/" BASEDIRNAME "/") && fs_gamedirvar && fs_gamedirvar->string[0] &&
++			strcmp(fs_gamedirvar->string, BASEDIRNAME) != 0)
++		{
++			while (*at && !FS_IsBasePath(*at))
++			{
++				at = &(*at)->next;
++			}
++		}
++
++		search->next = *at;
++		*at = search;
++
++		return true;
++	}
++
++	return false;
++}
++
+ const char*
+ FS_GetNextRawPath(const char* lastRawPath)
+ {

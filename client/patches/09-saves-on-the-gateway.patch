@@ -1,0 +1,41 @@
+--- src/client/menu/menu.c
++++ src/client/menu/menu.c
+@@ -4339,7 +4339,8 @@
+ static void
+ M_Menu_SaveGame_f(void)
+ {
+-	if (!Com_ServerState())
++	/* The browser client plays on the gateway's server, not its own */
++	if (!Com_ServerState() && cls.state != ca_active)
+ 	{
+ 		return; /* not playing a game */
+ 	}
+--- src/server/sv_cmd.c
++++ src/server/sv_cmd.c
+@@ -768,6 +768,10 @@
+ 	}
+ }
+ 
++#ifdef __EMSCRIPTEN__
++void HL_ForwardSaveLoad(void);
++#endif
++
+ void
+ SV_InitOperatorCommands(void)
+ {
+@@ -793,8 +797,15 @@
+ 	Cmd_AddCommand("serverrecord", SV_ServerRecord_f);
+ 	Cmd_AddCommand("serverstop", SV_ServerStop_f);
+ 
++#ifdef __EMSCRIPTEN__
++	/* The browser client's games are on the gateway's server: sent there
++	   (client/page.c) */
++	Cmd_AddCommand("save", HL_ForwardSaveLoad);
++	Cmd_AddCommand("load", HL_ForwardSaveLoad);
++#else
+ 	Cmd_AddCommand("save", SV_Savegame_f);
+ 	Cmd_AddCommand("load", SV_Loadgame_f);
++#endif
+ 
+ 	Cmd_AddCommand("killserver", SV_KillServer_f);
+ 

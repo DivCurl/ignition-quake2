@@ -1,0 +1,107 @@
+--- src/client/sound/ogg.c	2026-11-28 09:08:19.493594100 -0500
++++ src/client/sound/ogg.c	2026-11-28 09:07:15.546632800 -0500
+@@ -46,7 +46,9 @@
+ static cvar_t *ogg_ignoretrack0;  /* Toggle track 0 playing */
+ static cvar_t *ogg_volume;        /* Music volume. */
+ static int ogg_curfile;           /* Index of currently played file. */
++#ifdef USE_OPENAL
+ static int ogg_numbufs;           /* Number of buffers for OpenAL */
++#endif
+ static int ogg_numsamples;        /* Number of sambles read from the current file */
+ static int ogg_mapcdtrack;        /* Index of current map cdtrack */
+ static ogg_status_t ogg_status;   /* Status indicator. */
+@@ -301,7 +303,9 @@
+ 		// samples from the old file.
+ 		stb_vorbis_close(ogg_file);
+ 		ogg_status = STOP;
++#ifdef USE_OPENAL
+ 		ogg_numbufs = 0;
++#endif
+ 		ogg_numsamples = 0;
+ 
+ 		OGG_PlayTrack(va("%d", ogg_curfile), false, false);
+@@ -692,7 +696,9 @@
+ 
+ 	stb_vorbis_close(ogg_file);
+ 	ogg_status = STOP;
++#ifdef USE_OPENAL
+ 	ogg_numbufs = 0;
++#endif
+ }
+ 
+ /*
+@@ -704,9 +710,9 @@
+ 	if (ogg_status == PLAY)
+ 	{
+ 		ogg_status = PAUSE;
++#ifdef USE_OPENAL
+ 		ogg_numbufs = 0;
+ 
+-#ifdef USE_OPENAL
+ 		if (sound_started == SS_OAL)
+ 		{
+ 			AL_UnqueueRawSamples();
+@@ -840,7 +846,11 @@
+ 	ogg_shuffle = Cvar_Get("ogg_shuffle", "0", CVAR_ARCHIVE);
+ 	ogg_ignoretrack0 = Cvar_Get("ogg_ignoretrack0", "0", CVAR_ARCHIVE);
+ 	ogg_volume = Cvar_Get("ogg_volume", "0.7", CVAR_ARCHIVE);
++#ifdef __EMSCRIPTEN__
++	ogg_enabled = Cvar_Get("ogg_enable", "0", CVAR_ARCHIVE);
++#else
+ 	ogg_enabled = Cvar_Get("ogg_enable", "1", CVAR_ARCHIVE);
++#endif
+ 
+ 	if (ogg_enabled->value != 1)
+ 	{
+--- src/client/cl_download.c	2026-11-28 09:08:15.022379700 -0500
++++ src/client/cl_download.c	2026-11-28 09:07:15.426213800 -0500
+@@ -40,11 +40,15 @@
+ extern byte *precache_model;
+ 
+ // Forces all downloads to UDP.
++#ifdef USE_CURL
+ static qboolean forceudp;
++#endif
+ 
+ // Gives HTTP downloads a second chance after
+ // we've fallen trough to UDP downloads.
++#ifdef USE_CURL
+ static qboolean httpSecondChance = true;
++#endif
+ 
+ /* This - and some more code down below - is the 'Crazy Fallback
+    Magic'. First we're trying to download all files over HTTP with
+@@ -62,7 +66,9 @@
+ static qboolean dont_restart_texture_stage;
+ 
+ // r1q2 searches the global filelist at /, q2pro at /gamedir...
++#ifdef USE_CURL
+ static qboolean gamedirForFilelist;
++#endif
+ 
+ static const char *env_suf[6] = {"rt", "bk", "lf", "ft", "up", "dn"};
+ 
+@@ -107,7 +113,9 @@
+ 	else if (precacherIteration == 2)
+ 	{
+ 		// UDP Fallback.
++#ifdef USE_CURL
+ 		forceudp = true;
++#endif
+ 	}
+ 	else
+ 	{
+@@ -514,10 +522,12 @@
+ #endif
+ 
+ 	/* This map is done, start over for next map. */
++#ifdef USE_CURL
+ 	forceudp = false;
+-	precacherIteration = 0;
+ 	gamedirForFilelist = false;
+ 	httpSecondChance = true;
++#endif
++	precacherIteration = 0;
+ 	dont_restart_texture_stage = false;
+ 
+ #ifdef USE_CURL

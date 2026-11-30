@@ -1,0 +1,85 @@
+# Working notes (local only)
+NOTES.md
+
+# Game data — commercial Quake II files cannot be redistributed; the user supplies their own copy
+assets/*
+!assets/.gitkeep
+# Optional start page logos: the folder is kept, its images are not (trademarks, your own files)
+!assets/branding/
+assets/branding/*
+!assets/branding/.gitkeep
+*.pak
+*.PAK
+*.wad
+*.WAD
+
+# Toolchain and third-party source (wasi-sdk, Yamagi Quake II source), fetched by scripts/get-toolchain.sh
+vendor/*
+!vendor/.gitkeep
+
+# Engine build output (scripts/build-engine.sh)
+engine/build/
+
+# Browser client build output (scripts/build-client.sh; index.data may hold game data)
+client/build/
+
+# Spike build output (browser client, screenshots; includes game data in its .data file)
+spike/*/build/
+
+# Module signing — private keystore, chain, and the downloaded module-signer tool
+ignition-module/signing/*.p12
+ignition-module/signing/*.pfx
+ignition-module/signing/*.jks
+ignition-module/signing/*.p7b
+ignition-module/signing/*.pem
+ignition-module/signing/tools/
+
+# Module staging/build directory (all build output)
+ignition-module/build/
+
+# Release downloads (scripts/package-release)
+release/
+
+# Maven build artifacts
+**/target/
+**/*.modl
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+pom.xml.next
+release.properties
+dependency-reduced-pom.xml
+buildNumber.properties
+.mvn/timing.properties
+.mvn/wrapper/maven-wrapper.jar
+
+# Java build outputs
+*.class
+*.log
+*.jar
+*.war
+*.ear
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.settings/
+.project
+.classpath
+
+# Editor temp files
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Page mockups (local only)
+media/mockups/
+
+# Screenshots and the gameplay clip (they show id Software's game content; published as
+# GitHub attachments, not kept in the repository)
+media/showcase/

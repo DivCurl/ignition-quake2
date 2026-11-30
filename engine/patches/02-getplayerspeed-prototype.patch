@@ -1,0 +1,11 @@
+--- src/client/cl_screen.c	2026-11-28 07:51:24.850706200 -0500
++++ src/client/cl_screen.c	2026-11-28 07:51:24.867439300 -0500
+@@ -70,7 +70,7 @@
+ extern cvar_t *crosshair_color_g;
+ extern cvar_t *crosshair_color_b;
+ extern cvar_t *cl_showspeed;
+-extern float GetPlayerSpeed(float *, float *);
++extern void GetPlayerSpeed(float *, float *);
+ 
+ static void SCR_TimeRefresh_f(void);
+ static void SCR_Loading_f(void);

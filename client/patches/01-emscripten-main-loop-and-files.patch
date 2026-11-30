@@ -1,0 +1,423 @@
+--- src/common/frame.c	2026-11-28 09:08:20.271865900 -0500
++++ src/common/frame.c	2026-11-28 09:07:15.595127000 -0500
+@@ -27,6 +27,12 @@
+ #include "header/common.h"
+ #include <setjmp.h>
+ 
++#ifdef __EMSCRIPTEN__
++#include <emscripten.h>
++#include "../backends/wasm/header/capmouse.h"
++#include "../backends/wasm/header/initfs.h"
++#endif
++
+ cvar_t *developer;
+ cvar_t *modder;
+ cvar_t *timescale;
+@@ -80,6 +86,11 @@
+ // Hack for the signal handlers.
+ qboolean quitnextframe;
+ 
++// Main loop variables
++static long long newtime;
++static long long oldtime;
++
++#ifndef __EMSCRIPTEN__
+ #ifndef DEDICATED_ONLY
+ #ifdef SDL_CPUPauseInstruction
+ #  define Sys_CpuPause() SDL_CPUPauseInstruction()
+@@ -106,6 +117,7 @@
+ }
+ #endif
+ #endif
++#endif // !__EMSCRIPTEN__
+ 
+ static void Qcommon_Frame(int usec);
+ 
+@@ -162,17 +174,18 @@
+ 
+ 	printf("Platform: %s\n", YQ2OSTYPE);
+ 	printf("Architecture: %s\n", YQ2ARCH);
++
++#ifdef __EMSCRIPTEN__
++	printf("\nWASM port by Gregory Maynard-Hoare\n\n");
++#endif
+ }
+ 
+ static void
+-Qcommon_Mainloop(void)
++Qcommon_Mainloop_Iteration(void)
+ {
+-	long long newtime;
+-	long long oldtime = Sys_Microseconds();
++		/* The mainloop. The legend. */
+ 
+-	/* The mainloop. The legend. */
+-	while (1)
+-	{
++#ifndef __EMSCRIPTEN__
+ #ifndef DEDICATED_ONLY
+ 		if (!cl_timedemo->value)
+ 		{
+@@ -204,6 +217,7 @@
+ #else
+ 		Sys_Nanosleep(850000);
+ #endif
++#endif // !__EMSCRIPTEN__
+ 
+ 		newtime = Sys_Microseconds();
+ 
+@@ -212,7 +226,18 @@
+ 
+ 		Qcommon_Frame(newtime - oldtime);
+ 		oldtime = newtime;
+-	}
++}
++
++static void
++Qcommon_Mainloop(void)
++{
++	oldtime = Sys_Microseconds();
++#ifdef __EMSCRIPTEN__
++	emscripten_set_main_loop(Qcommon_Mainloop_Iteration, 0, 1);
++#else
++	while (1)
++		Qcommon_Mainloop_Iteration();
++#endif
+ }
+ 
+ void Qcommon_ExecConfigs(qboolean gameStartUp)
+@@ -313,8 +338,51 @@
+ 	// Initialize zone malloc().
+ 	Z_Init();
+ 
++#ifdef __EMSCRIPTEN__
++	// Display command line arguments
++	if (argc > 1)
++	{
++		printf("Startup args:");
++
++		for (int pnum=1; pnum<argc; pnum++)
++			printf(" %s", argv[pnum]);
++
++		printf("\n\n");
++	}
++#endif
++
+ 	// Start early subsystems.
+ 	COM_InitArgv(argc, argv);
++
++#ifdef __EMSCRIPTEN__
++	// Mount filesystem asynchronously
++	wasm_init_fs();
++
++	// This will be updated after the data restoration is complete
++	emscripten_set_main_loop(Qcommon_StartSubsystems, 0, 1);
++#else
++	Qcommon_StartSubsystems();
++#endif
++}
++
++void
++Qcommon_StartSubsystems(void)
++{
++#ifdef __EMSCRIPTEN__
++	// Call JavaScript code to check restore status
++	if (wasm_restore_busy())
++		return;
++
++	emscripten_cancel_main_loop();
++
++	EM_ASM(
++		if (typeof Module.hideConsole === 'function')
++			Module.hideConsole();
++	);
++
++	wasm_capture_mouse();
++#endif
++
+ 	Swap_Init();
+ 	Cbuf_Init();
+ 	Cmd_Init();
+@@ -818,6 +886,17 @@
+ void
+ Qcommon_Shutdown(void)
+ {
++#ifdef __EMSCRIPTEN__
++	EM_ASM(
++		if (typeof Module.showConsole === 'function')
++			Module.showConsole();
++	);
++
++	// Don't come back to the main loop after exiting.  Emscripten's runtime
++	// stays active, so saves in progress should still complete.
++	emscripten_cancel_main_loop();
++#endif
++
+ 	FS_ShutdownFilesystem();
+ 	Cvar_Fini();
+ 
+--- src/common/header/common.h	2026-11-28 09:08:20.347762300 -0500
++++ src/common/header/common.h	2026-11-28 09:07:15.609096700 -0500
+@@ -812,6 +812,7 @@
+ #include "zone.h"
+ 
+ void Qcommon_Init(int argc, char **argv);
++void Qcommon_StartSubsystems(void);
+ void Qcommon_ExecConfigs(qboolean addEarlyCmds);
+ const char* Qcommon_GetInitialGame(void);
+ void Qcommon_Shutdown(void);
+--- src/backends/unix/main.c	2026-11-28 09:08:14.547779300 -0500
++++ src/backends/unix/main.c	2026-11-28 09:07:15.279909200 -0500
+@@ -111,7 +111,7 @@
+ 		}
+ 	}
+ 
+-#ifndef __HAIKU__
++#if !(defined __HAIKU__ || defined __EMSCRIPTEN__)
+ 	/* Prevent running Quake II as root. Only very mad
+ 	   minded or stupid people even think about it. :) */
+ 	if (getuid() == 0)
+--- src/backends/generic/misc.c	2026-11-28 09:08:14.509689400 -0500
++++ src/backends/generic/misc.c	2026-11-28 09:07:15.263133700 -0500
+@@ -133,6 +133,9 @@
+ 		exePath[0] = '\0';
+ 	}
+ 
++#elif defined(__EMSCRIPTEN__)
++	exePath[0] = '\0';
++
+ #else
+ 
+ 	// Several platforms (for example OpenBSD) donn't provide a
+@@ -149,6 +152,9 @@
+ static qboolean
+ Sys_GetCwd(char *buf, size_t size)
+ {
++#ifdef __EMSCRIPTEN__
++	return false;
++#else
+ #ifdef _WIN32
+ 	WCHAR wpath[PATH_MAX];
+ 	DWORD len;
+@@ -169,6 +175,7 @@
+ 	}
+ #endif
+ 	return Q_strlcat(buf, "/", size) == 1;
++#endif // __EMSCRIPTEN__
+ }
+ 
+ 
+@@ -187,7 +194,9 @@
+ 		{
+ 			Q_strlcpy(exeDir, "./", sizeof(exeDir));
+ 		}
++#ifndef __EMSCRIPTEN__
+ 		Com_Printf("Couldn't determine executable path. Using %s instead.\n", exeDir);
++#endif // !__EMSCRIPTEN__
+ 	} else {
+ 		// cut off executable name
+ 		char *lastSlash = strrchr(exeDir, '/');
+--- src/backends/unix/shared/hunk.c	2026-11-28 09:08:14.628014900 -0500
++++ src/backends/unix/shared/hunk.c	2026-11-28 09:07:15.292435000 -0500
+@@ -114,6 +114,7 @@
+ int
+ Hunk_End(void)
+ {
++#ifndef __EMSCRIPTEN__
+ 	byte *n = NULL;
+ 
+ #if defined(__linux__)
+@@ -152,6 +153,7 @@
+ 	}
+ 
+ 	*((size_t *)membase) = curhunksize + sizeof(size_t);
++#endif // !__EMSCRIPTEN__
+ 
+ 	return curhunksize;
+ }
+@@ -159,6 +161,7 @@
+ void
+ Hunk_Free(void *base)
+ {
++#ifndef __EMSCRIPTEN__
+ 	if (base)
+ 	{
+ 		byte *m;
+@@ -170,5 +173,6 @@
+ 			Sys_Error("Hunk_Free: munmap failed (%d)", errno);
+ 		}
+ 	}
++#endif // !__EMSCRIPTEN__
+ }
+ 
+--- src/backends/unix/system.c	2026-11-28 09:08:14.711010300 -0500
++++ src/backends/unix/system.c	2026-11-28 09:07:55.706943900 -0500
+@@ -48,6 +48,11 @@
+ #include "../../common/header/common.h"
+ #include "../../common/header/glob.h"
+ 
++#ifdef __EMSCRIPTEN__
++#include <emscripten.h>
++#include "../wasm/header/softexit.h"
++#endif
++
+ // Pointer to game library
+ static void *game_library;
+ 
+@@ -96,6 +101,10 @@
+ 	va_end(argptr);
+ 	fprintf(stderr, "Error: %s\n", string);
+ 
++#ifdef __EMSCRIPTEN__
++	wasm_soft_exit(1);
++#endif
++
+ 	exit(1);
+ }
+ 
+@@ -121,6 +130,10 @@
+ 
+ 	printf("------------------------------------\n");
+ 
++#ifdef __EMSCRIPTEN__
++	wasm_soft_exit(0);
++#endif
++
+ 	exit(0);
+ }
+ 
+@@ -423,10 +436,17 @@
+ 	typedef void *(*fnAPI)(void *);
+ 	fnAPI GetGameAPI;
+ 
++#ifdef __EMSCRIPTEN__
++	char gamename[MAX_OSPATH];
++#else
+ 	char name[MAX_OSPATH];
+ 	const char *path, *str_p;
++#endif
+ #ifdef __APPLE__
+ 	const char *gamename = "game.dylib";
++#elif defined(__EMSCRIPTEN__)
++	cvar_t *game = Cvar_Get("game", "", CVAR_LATCH | CVAR_SERVERINFO);
++	sprintf(gamename, "game_%s.wasm", strcmp(game->string, "") == 0 ? BASEDIRNAME : game->string);
+ #else
+ 	const char *gamename = "game.so";
+ #endif
+@@ -439,6 +459,9 @@
+ 
+ 	Com_Printf("Loading library: %s\n", gamename);
+ 
++#ifdef __EMSCRIPTEN__
++	game_library = dlopen(gamename, RTLD_NOW);
++#else
+ 	/* now run through the search paths */
+ 	path = NULL;
+ 
+@@ -497,6 +520,7 @@
+ 			return NULL;
+ 		}
+ 	}
++#endif // __EMSCRIPTEN__
+ 
+ 	GetGameAPI = (fnAPI)dlsym(game_library, "GetGameAPI");
+ 
+@@ -560,6 +584,12 @@
+ {
+ 	static char dir[MAX_OSPATH];
+ 
++#ifdef __EMSCRIPTEN__
++	if (!dir[0])
++	{
++		snprintf(dir, sizeof(dir), "/qwasm2/");
++	}
++#else
+ 	if (!dir[0])
+ 	{
+ 		const char* home = getenv("HOME");
+@@ -600,6 +630,7 @@
+ #endif
+ 
+ 	}
++#endif // __EMSCRIPTEN__
+ 
+ 	Sys_Mkdir(dir);
+ 	return dir;
+@@ -648,6 +679,9 @@
+ qboolean
+ Sys_Realpath(const char *in, char *out, size_t size)
+ {
++#ifdef __EMSCRIPTEN__
++	Q_strlcpy(out, in, size);
++#else
+ 	char *converted = realpath(in, NULL);
+ 
+ 	if (converted == NULL)
+@@ -658,6 +692,7 @@
+ 
+ 	Q_strlcpy(out, converted, size);
+ 	free(converted);
++#endif
+ 
+ 	return true;
+ }
+--- src/server/sv_cmd.c	2026-11-28 09:08:24.602062900 -0500
++++ src/server/sv_cmd.c	2026-11-28 09:07:15.623646900 -0500
+@@ -553,6 +553,9 @@
+ static void
+ SV_ServerRecord_f(void)
+ {
++#ifdef __EMSCRIPTEN__
++	Com_Printf("Recording server demos is disabled in Qwasm2.\n");
++#else
+ 	char name[MAX_OSPATH];
+ 	byte buf_data[32768];
+ 	sizebuf_t buf;
+@@ -641,6 +644,7 @@
+ 	len = LittleLong(buf.cursize);
+ 	fwrite(&len, 4, 1, svs.demofile);
+ 	fwrite(buf.data, buf.cursize, 1, svs.demofile);
++#endif // __EMSCRIPTEN__
+ }
+ 
+ /*
+@@ -649,6 +653,7 @@
+ static void
+ SV_ServerStop_f(void)
+ {
++#ifndef __EMSCRIPTEN__
+ 	if (!svs.demofile)
+ 	{
+ 		Com_Printf("Not doing a serverrecord.\n");
+@@ -658,6 +663,7 @@
+ 	fclose(svs.demofile);
+ 	svs.demofile = NULL;
+ 	Com_Printf("Recording completed.\n");
++#endif // !__EMSCRIPTEN__
+ }
+ 
+ /*
+--- src/server/sv_save.c	2026-11-28 09:08:24.829950900 -0500
++++ src/server/sv_save.c	2026-11-28 09:07:15.636941800 -0500
+@@ -26,6 +26,10 @@
+ 
+ #include "header/server.h"
+ 
++#ifdef __EMSCRIPTEN__
++#include "../backends/wasm/header/syncfs.h"
++#endif
++
+ void CM_ReadPortalState(fileHandle_t f);
+ 
+ /*
+@@ -523,6 +527,10 @@
+ 	/* copy it off */
+ 	SV_CopySaveGame("current", dir);
+ 
++#ifdef __EMSCRIPTEN__
++	wasm_sync_fs();
++#endif
++
+ 	Com_Printf("Done.\n");
+ }
+ 

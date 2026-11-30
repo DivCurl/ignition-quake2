@@ -1,0 +1,40 @@
+--- src/client/cl_main.c
++++ src/client/cl_main.c
+@@ -508,6 +508,12 @@
+ 	OGG_RecoverState();
+ }
+ 
++#ifdef __EMSCRIPTEN__
++/* The browser client may still be downloading a map's data (client/data_gate.c) */
++qboolean HL_DeferPrecache(void);
++void HL_ClientFrame(void);
++#endif
++
+ int precache_check;
+ int precache_spawncount;
+ int precache_tex;
+@@ -545,6 +551,13 @@
+ 	precache_model = 0;
+ 	precache_model_skin = 0;
+ 
++#ifdef __EMSCRIPTEN__
++	if (HL_DeferPrecache())
++	{
++		return;	/* HL_ClientFrame() carries on when the data is in */
++	}
++#endif
++
+ 	CL_RequestNextDownload();
+ }
+ 
+@@ -871,6 +884,10 @@
+ 	}
+ #endif
+ 
++#ifdef __EMSCRIPTEN__
++	HL_ClientFrame();
++#endif
++
+ 	// Update input stuff.
+ 	if (packetframe || renderframe)
+ 	{

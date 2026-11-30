@@ -1,0 +1,52 @@
+--- src/client/vid/vid.c
++++ src/client/vid/vid.c
+@@ -339,11 +339,19 @@
+ /*
+  * Checks if a renderer DLL is available.
+  */
++#ifdef __EMSCRIPTEN__
++/* One renderer per client build; the page switches builds (client/static_modules.c) */
++qboolean HL_IsBrowserRenderer(const char *name);
++qboolean HL_SwitchRenderer(const char *name);
++const char *HL_BuildRenderer(void);
++#endif
++
+ qboolean
+ VID_HasRenderer(const char *renderer)
+ {
+ #ifdef __EMSCRIPTEN__
+-	return ((strcmp("soft", renderer) == 0) || (strcmp("gl1", renderer) == 0) || (strcmp("gles3", renderer) == 0));
++	/* Our builds: gles3 and soft, one per page (client/static_modules.c) */
++	return HL_IsBrowserRenderer(renderer);
+ #else
+ 	char reflib_path[MAX_OSPATH] = {0};
+ 	VID_GetRendererLibPath(renderer, reflib_path, sizeof(reflib_path));
+@@ -592,6 +600,13 @@
+ 		cls.disable_screen = true;
+ 
+ #ifdef __EMSCRIPTEN__
++		// The other build's renderer: the page reloads as that build, so
++		// carry on with this one until then.
++		if (HL_SwitchRenderer(vid_renderer->string))
++		{
++			Cvar_Set("vid_renderer", (char *)HL_BuildRenderer());
++		}
++
+ 		// If GLES3 (WebGL 2.x) has been used, no other renderers work
+ 		// afterwards, not even software mode, so switch back to GLES3.
+ 		if (gles3_lock && strcmp(vid_renderer->string, "gles3") != 0)
+--- src/client/refresh/soft/sw_main.c
++++ src/client/refresh/soft/sw_main.c
+@@ -396,7 +396,12 @@
+ 	sw_partialrefresh = ri.Cvar_Get("sw_partialrefresh", "1", CVAR_ARCHIVE);
+ #endif
+ 
++#ifdef __EMSCRIPTEN__
++	/* The browser client: the GLES3 build's default (640x480), as both share r_mode */
++	r_mode = ri.Cvar_Get( "r_mode", "4", CVAR_ARCHIVE );
++#else
+ 	r_mode = ri.Cvar_Get( "r_mode", "0", CVAR_ARCHIVE );
++#endif
+ 
+ 	r_lefthand = ri.Cvar_Get( "hand", "0", CVAR_USERINFO | CVAR_ARCHIVE );
+ 	r_gunfov = ri.Cvar_Get( "r_gunfov", "80", CVAR_ARCHIVE );

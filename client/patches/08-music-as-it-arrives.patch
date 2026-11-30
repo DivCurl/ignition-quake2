@@ -1,0 +1,36 @@
+--- src/client/sound/ogg.c
++++ src/client/sound/ogg.c
+@@ -247,7 +247,23 @@
+ 			snprintf(testFileName, MAX_OSPATH, "%strack%02i.ogg",
+ 				fullMusicPath, getMappedGOGtrack(8, gameType));
+ 
++#ifdef __EMSCRIPTEN__
++			/* The browser client gets the tracks one at a time, as maps need
++			   them (client/q2data.js): any track at all means this layout */
++			qboolean anyTrack = false;
++
++			for (int t = 2; t < MAX_NUM_OGGTRACKS && !anyTrack; ++t)
++			{
++				char probe[MAX_OSPATH];
++
++				snprintf(probe, MAX_OSPATH, "%strack%02i.ogg", fullMusicPath, t);
++				anyTrack = Sys_IsFile(probe);
++			}
++
++			if(anyTrack)
++#else
+ 			if(Sys_IsFile(testFileName))
++#endif
+ 			{
+ 				int i;
+ 
+@@ -847,7 +863,8 @@
+ 	ogg_ignoretrack0 = Cvar_Get("ogg_ignoretrack0", "0", CVAR_ARCHIVE);
+ 	ogg_volume = Cvar_Get("ogg_volume", "0.7", CVAR_ARCHIVE);
+ #ifdef __EMSCRIPTEN__
+-	ogg_enabled = Cvar_Get("ogg_enable", "0", CVAR_ARCHIVE);
++	/* On: the page delivers the tracks as they are needed (client/q2data.js) */
++	ogg_enabled = Cvar_Get("ogg_enable", "1", CVAR_ARCHIVE);
+ #else
+ 	ogg_enabled = Cvar_Get("ogg_enable", "1", CVAR_ARCHIVE);
+ #endif

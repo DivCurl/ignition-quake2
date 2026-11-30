@@ -1,0 +1,38 @@
+--- src/server/sv_cmd.c
++++ src/server/sv_cmd.c
+@@ -277,8 +277,9 @@
+ 	/* archive server state */
+ 	Q_strlcpy(svs.mapcmd, map, sizeof(svs.mapcmd));
+ 
+-	/* copy off the level to the autosave slot */
+-	if (!dedicated->value)
++	/* copy off the level to the autosave slot (also on the gateway's
++	   single-player servers, which are dedicated) */
++	if (!dedicated->value || Cvar_VariableValue("singleplayer"))
+ 	{
+ 		SV_WriteServerFile(true);
+ 		SV_CopySaveGame("current", "save0");
+--- src/server/sv_user.c
++++ src/server/sv_user.c
+@@ -577,6 +577,8 @@
+ 	{NULL, NULL}
+ };
+ 
++qboolean HL_ClientCommand(void);
++
+ void
+ SV_ExecuteUserCommand(char *s)
+ {
+@@ -599,6 +601,12 @@
+ 
+ 	if (!u->name && (sv.state == ss_game))
+ 	{
++		/* The browser client's save and load (sv_headless.c) */
++		if (HL_ClientCommand())
++		{
++			return;
++		}
++
+ 		ge->ClientCommand(sv_player);
+ 	}
+ }

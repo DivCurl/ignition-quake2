@@ -1,0 +1,562 @@
+--- src/client/vid/vid.c	2026-11-28 09:08:19.963659700 -0500
++++ src/client/vid/vid.c	2026-11-28 09:07:15.579187200 -0500
+@@ -37,6 +37,14 @@
+ 
+ #include "../../common/unzip/miniz/miniz.h"
+ 
++#ifdef __EMSCRIPTEN__
++// Temporary renderer lock and block workarounds for issues with specific
++// switches
++static qboolean gl1_block_init = false;
++static qboolean gles3_block_init = false;
++static qboolean gles3_lock = false;
++#endif
++
+ static unsigned char*
+ compress_for_stbiw(unsigned char *data, int data_len, int *out_len, int quality)
+ {
+@@ -71,6 +79,9 @@
+  */
+ void VID_WriteScreenshot(int width, int height, int comp, const void* data)
+ {
++#ifdef __EMSCRIPTEN__
++	Com_Printf("Screenshots are disabled in Qwasm2.\n");
++#else
+ 	char picname[80];
+ 	char checkname[MAX_OSPATH];
+ 	int i, success = 0;
+@@ -192,6 +203,7 @@
+ 	{
+ 		Com_Printf("SCR_ScreenShot_f: Couldn't write %s\n", picname);
+ 	}
++#endif // __EMSCRIPTEN__
+ }
+ 
+ // --------
+@@ -309,6 +321,8 @@
+ const char* lib_ext = "dylib";
+ #elif defined(_WIN32)
+ const char* lib_ext = "dll";
++#elif defined(__EMSCRIPTEN__)
++const char* lib_ext = "wasm";
+ #else
+ const char* lib_ext = "so";
+ #endif
+@@ -328,6 +342,9 @@
+ qboolean
+ VID_HasRenderer(const char *renderer)
+ {
++#ifdef __EMSCRIPTEN__
++	return ((strcmp("soft", renderer) == 0) || (strcmp("gl1", renderer) == 0) || (strcmp("gles3", renderer) == 0));
++#else
+ 	char reflib_path[MAX_OSPATH] = {0};
+ 	VID_GetRendererLibPath(renderer, reflib_path, sizeof(reflib_path));
+ 
+@@ -337,6 +354,7 @@
+ 	}
+ 
+ 	return false;
++#endif
+ }
+ 
+ /*
+@@ -384,6 +402,17 @@
+ 	ref_active = false;
+ }
+ 
++#ifdef __EMSCRIPTEN__
++/*
++ * Ask the user to reload the page (if it is required to reset the GL context).
++ */
++void
++WASM_RequestPageReload(void)
++{
++	Com_Printf("Please reload the page!\n");
++}
++#endif
++
+ /*
+  * Loads and initializes a renderer.
+  */
+@@ -403,6 +432,26 @@
+ 	// Log what we're doing.
+ 	Com_Printf("----- refresher initialization -----\n");
+ 
++#ifdef __EMSCRIPTEN__
++	// When using GL4ES, the GL context currently becomes corrupted upon any
++	// video restart, so use a fallback renderer until the page is reloaded.
++	if (gl1_block_init && strcmp(vid_renderer->string, "gl1") == 0)
++	{
++		Com_Printf("Cannot start the gl1 renderer now.\n");
++		WASM_RequestPageReload();
++		return false;
++	}
++
++	// If a different renderer has been used, this will give us the wrong WebGL
++	// context version.
++	if (gles3_block_init && strcmp(vid_renderer->string, "gles3") == 0)
++	{
++		Com_Printf("Cannot start the gles3 renderer now.\n");
++		WASM_RequestPageReload();
++		return false;
++	}
++#endif
++
+ 	snprintf(reflib_name, sizeof(reflib_name), "ref_%s.%s", vid_renderer->string, lib_ext);
+ 	VID_GetRendererLibPath(vid_renderer->string, reflib_path, sizeof(reflib_path));
+ 	Com_Printf("Loading library: %s\n", reflib_name);
+@@ -427,6 +476,16 @@
+ 		return false;
+ 	}
+ 
++#ifdef __EMSCRIPTEN__
++	// The GL1.x renderer currently does not initialise properly after a
++	// restart, or after any other renderer has started.
++	gl1_block_init = true;
++
++	// The GLES3.x renderer will not start after any other renderer is started.
++	if (strcmp(vid_renderer->string, "gles3") != 0)
++		gles3_block_init = true;
++#endif
++
+ 	// Fill in the struct exported to the renderer.
+ 	// FIXME: Do we really need all these?
+ 	ri.Cmd_AddCommand = Cmd_AddCommand;
+@@ -532,6 +591,21 @@
+ 		// More or less blocks the client.
+ 		cls.disable_screen = true;
+ 
++#ifdef __EMSCRIPTEN__
++		// If GLES3 (WebGL 2.x) has been used, no other renderers work
++		// afterwards, not even software mode, so switch back to GLES3.
++		if (gles3_lock && strcmp(vid_renderer->string, "gles3") != 0)
++		{
++			Com_Printf("Cannot switch from the gles3 renderer now.\n");
++			WASM_RequestPageReload();
++			Cvar_Set("vid_renderer", "gles3");
++		}
++
++		// GLES3 could fail even after an initial start, so temporarily remove
++		// the lock if it is present.
++		gles3_lock = false;
++#endif
++
+ 		// Mkay, let's try our luck.
+ 		while (!VID_LoadRenderer())
+ 		{
+@@ -572,6 +646,14 @@
+ 			}
+ 		}
+ 
++#ifdef __EMSCRIPTEN__
++		// We got GLES3, so now we cannot switch to anything else, unless it
++		// fails, which will likely leave us with a black screen anyway.
++		if (strcmp(vid_renderer->string, "gles3") == 0) {
++			gles3_lock = true;
++		}
++#endif
++
+ 		// Unblock the client.
+ 		cls.disable_screen = false;
+ 	}
+@@ -591,7 +673,11 @@
+ 	// Console variables
+ 	vid_gamma = Cvar_Get("vid_gamma", "1.0", CVAR_ARCHIVE);
+ 	vid_fullscreen = Cvar_Get("vid_fullscreen", "0", CVAR_ARCHIVE);
++#ifdef __EMSCRIPTEN__
++	vid_renderer = Cvar_Get("vid_renderer", "gles3", CVAR_ARCHIVE);
++#else
+ 	vid_renderer = Cvar_Get("vid_renderer", "gl3", CVAR_ARCHIVE);
++#endif
+ 
+ 	// Commands
+ 	Cmd_AddCommand("vid_restart", VID_Restart_f);
+--- src/client/vid/glimp_sdl2.c	2026-11-28 09:08:19.730263600 -0500
++++ src/client/vid/glimp_sdl2.c	2026-11-28 09:07:15.559074000 -0500
+@@ -33,6 +33,10 @@
+ #include <SDL2/SDL.h>
+ #include <SDL2/SDL_video.h>
+ 
++#ifdef __EMSCRIPTEN__
++#include <emscripten.h>
++#endif
++
+ float glimp_refreshRate = -1.0f;
+ 
+ static cvar_t *vid_displayrefreshrate;
+@@ -222,6 +226,13 @@
+ 		return false;
+ 	}
+ 
++#ifdef __EMSCRIPTEN__
++	EM_ASM(
++		if (typeof Module.winResized === 'function')
++			Module.winResized();
++	);
++#endif
++
+ 	return true;
+ }
+ 
+@@ -509,6 +520,12 @@
+ 	int height = *pheight;
+ 	unsigned int fs_flag = 0;
+ 
++#ifdef __EMSCRIPTEN__
++	// Force fullscreen and vsync off.  Browser vsync will still be used
++	fullscreen = 0;
++	Cvar_SetValue("vid_fullscreen", fullscreen);
++	Cvar_SetValue("r_vsync", 0);
++#else
+ 	if (fullscreen == 1)
+ 	{
+ 		fs_flag = SDL_WINDOW_FULLSCREEN;
+@@ -517,6 +534,7 @@
+ 	{
+ 		fs_flag = SDL_WINDOW_FULLSCREEN_DESKTOP;
+ 	}
++#endif
+ 
+ 	/* Only do this if we already have a working window and a fully
+ 	initialized rendering backend GLimp_InitGraphics() is also
+--- src/client/refresh/gl3/gl3_sdl.c	2026-11-28 09:08:17.958567700 -0500
++++ src/client/refresh/gl3/gl3_sdl.c	2026-11-28 09:07:15.518196300 -0500
+@@ -142,6 +142,12 @@
+  */
+ void GL3_SetVsync(void)
+ {
++#ifdef __EMSCRIPTEN__
++	// Emscripten's timing mode may revert to setTimeout() instead of
++	// requestAnimationFrame() if SDL_GL_SetSwapInterval() disables VSync.
++	// This can cause excessive lags and overall slowdown.
++	vsyncActive = false;
++#else
+ 	// Make sure that the user given
+ 	// value is SDL compatible...
+ 	int vsync = 0;
+@@ -184,6 +190,8 @@
+ #else
+ 	vsyncActive = SDL_GL_GetSwapInterval() != 0;
+ #endif
++
++#endif // __EMSCRIPTEN__
+ }
+ 
+ /*
+--- src/client/refresh/soft/sw_main.c	2026-11-28 09:08:18.911779500 -0500
++++ src/client/refresh/soft/sw_main.c	2026-11-28 09:07:15.535216700 -0500
+@@ -594,7 +594,7 @@
+ 		surface_p = &surfaces[2];	// background is surface 1,
+ 						//  surface 0 is a dummy
+ 
+-		Com_DPrintf("Allocated %d surfaces.\n", r_cnumsurfs);
++		R_Printf(PRINT_DEVELOPER, "Allocated %d surfaces.\n", r_cnumsurfs);
+ 	}
+ 
+ 	if (!r_numallocatedlights || r_outoflights)
+@@ -621,7 +621,7 @@
+ 		// set limits
+ 		blocklight_max = &blocklights[r_numallocatedlights];
+ 
+-		Com_DPrintf("Allocated %d lights.\n", r_numallocatedlights);
++		R_Printf(PRINT_DEVELOPER, "Allocated %d lights.\n", r_numallocatedlights);
+ 	}
+ 
+ 	if (!r_numallocatededges || r_outofedges)
+@@ -651,7 +651,7 @@
+ 		edge_max = &r_edges[r_numallocatededges];
+ 		edge_p = r_edges;
+ 
+-		Com_DPrintf("Allocated %d edges.\n", r_numallocatededges);
++		R_Printf(PRINT_DEVELOPER, "Allocated %d edges.\n", r_numallocatededges);
+ 	}
+ 
+ 	if (!r_numallocatedverts || r_outofverts)
+@@ -679,7 +679,7 @@
+ 		}
+ 		finalverts_max = &finalverts[r_numallocatedverts];
+ 
+-		Com_DPrintf("Allocated %d verts.\n", r_numallocatedverts);
++		R_Printf(PRINT_DEVELOPER, "Allocated %d verts.\n", r_numallocatedverts);
+ 	}
+ 
+ 	if (!r_numallocatedtriangles || r_outoftriangles)
+@@ -710,7 +710,7 @@
+ 		}
+ 		triangles_max = &triangle_spans[r_numallocatedtriangles];
+ 
+-		Com_DPrintf("Allocated %d triangle spans.\n", r_numallocatedtriangles);
++		R_Printf(PRINT_DEVELOPER, "Allocated %d triangle spans.\n", r_numallocatedtriangles);
+ 	}
+ 
+ 	if (!r_numallocatededgebasespans || r_outedgebasespans)
+@@ -739,7 +739,7 @@
+ 		}
+ 		max_span_p = &edge_basespans[r_numallocatededgebasespans];
+ 
+-		Com_DPrintf("Allocated %d edgespans.\n", r_numallocatededgebasespans);
++		R_Printf(PRINT_DEVELOPER, "Allocated %d edgespans.\n", r_numallocatededgebasespans);
+ 	}
+ }
+ 
+@@ -2007,6 +2007,12 @@
+ 	snprintf(title, sizeof(title), "Yamagi Quake II %s - Soft Render", YQ2VERSION);
+ 	SDL_SetWindowTitle(window, title);
+ 
++#ifdef __EMSCRIPTEN__
++	// Allow software rendering fallback.  Without SDL_RENDERER_PRESENTVSYNC
++	// Emscripten's timing mode will revert to setTimeout() instead of
++	// requestAnimationFrame() when the display mode is changed.
++	renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_PRESENTVSYNC);
++#else
+ 	if (r_vsync->value)
+ 	{
+ #ifdef USE_SDL3
+@@ -2038,6 +2044,7 @@
+ 		Com_Printf("Can't create renderer: %s\n", SDL_GetError());
+ 		return false;
+ 	}
++#endif
+ 
+ 	/* Select the color for drawing. It is set to black here. */
+ 	SDL_SetRenderDrawColor(renderer, 0, 0, 0, 0);
+--- src/client/input/sdl2.c	2026-11-28 09:08:16.056638100 -0500
++++ src/client/input/sdl2.c	2026-11-28 09:07:15.492651300 -0500
+@@ -161,7 +161,7 @@
+ 
+ // Joystick sensitivity
+ static cvar_t *joy_sensitivity;
+-static cvar_t *joy_advanced;
++// static cvar_t *joy_advanced;
+ static cvar_t *joy_yawspeed;
+ static cvar_t *joy_pitchspeed;
+ static cvar_t *joy_extra_yawspeed;
+@@ -955,6 +955,14 @@
+ 							consoleKeyCode = kc;
+ 						}
+ 					}
++#ifdef __EMSCRIPTEN__
++					// Allow the console to be opened with the Menu (Application) key
++					else if (sc == SDL_SCANCODE_APPLICATION)
++					{
++						Key_Event(K_CONSOLE, down, true);
++						consoleKeyCode = kc;
++					}
++#endif
+ 					else if ((kc >= SDLK_SPACE) && (kc < SDLK_DELETE))
+ 					{
+ 						Key_Event(kc, down, false);
+@@ -1951,9 +1959,9 @@
+ 	static SDL_HapticEffect haptic_effect;
+ 
+ 	/* limit magnitude */
+-	if (magnitude > SHRT_MAX)
++	if (magnitude > 32767)
+ 	{
+-		magnitude = SHRT_MAX;
++		magnitude = 32767;
+ 	}
+ 	else if (magnitude < 0)
+ 	{
+@@ -2443,8 +2451,8 @@
+ 	}
+ 
+ 	effect_volume = joy_haptic_magnitude->value * intens * dist_prop * volume;
+-	low_freq = Q_min(effect_volume * low_freq, USHRT_MAX);
+-	hi_freq = Q_min(effect_volume * hi_freq, USHRT_MAX);
++	low_freq = Q_min(effect_volume * low_freq, 65535);
++	hi_freq = Q_min(effect_volume * hi_freq, 65535);
+ 
+ 	// Com_Printf("%-29s: vol %5u - %4u ms - dp %.3f l %5.0f h %5.0f\n",
+ 	//	name, effect_volume, duration, dist_prop, low_freq, hi_freq);
+@@ -2675,7 +2683,12 @@
+ 		SDL_SetHint( SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS, "0" );
+ #endif
+ 
+-		if (SDL_Init(SDL_INIT_GAMECONTROLLER | SDL_INIT_HAPTIC) == -1)
++		if (SDL_Init(
++			SDL_INIT_GAMECONTROLLER
++#ifndef __EMSCRIPTEN__
++			| SDL_INIT_HAPTIC // SDL's haptic feedback is not supported with Emscripten
++#endif
++		) == -1)
+ 		{
+ 			Com_Printf ("Couldn't init SDL Game Controller: %s.\n", SDL_GetError());
+ 			return;
+@@ -2881,7 +2894,7 @@
+ 	haptic_feedback_filter = Cvar_Get("joy_haptic_filter", default_haptic_filter, CVAR_ARCHIVE);
+ 
+ 	joy_sensitivity = Cvar_Get("joy_sensitivity", "3", CVAR_ARCHIVE);
+-	joy_advanced = Cvar_Get("joy_advanced", "0", CVAR_ARCHIVE);
++	// joy_advanced = Cvar_Get("joy_advanced", "0", CVAR_ARCHIVE);
+ 	joy_yawspeed = Cvar_Get("joy_yawspeed", "160", CVAR_ARCHIVE);
+ 	joy_pitchspeed = Cvar_Get("joy_pitchspeed", "120", CVAR_ARCHIVE);
+ 	joy_extra_yawspeed = Cvar_Get("joy_extra_yawspeed", "220", CVAR_ARCHIVE);
+--- src/client/cl_main.c	2026-11-28 09:08:15.335405600 -0500
++++ src/client/cl_main.c	2026-11-28 09:07:15.459582600 -0500
+@@ -29,6 +29,11 @@
+ #include "header/client.h"
+ #include "input/header/input.h"
+ 
++#ifdef __EMSCRIPTEN__
++#include "../backends/wasm/header/export.h"
++#include "../backends/wasm/header/syncfs.h"
++#endif
++
+ void CL_ForwardToServer_f(void);
+ void CL_Changing_f(void);
+ void CL_Reconnect_f(void);
+@@ -146,6 +151,10 @@
+ 	return &cl_entities[entnum];
+ }
+ 
++#ifdef __EMSCRIPTEN__
++static char rec_demo_path[MAX_OSPATH];
++#endif
++
+ /*
+  * Returns max clients in the current session
+  * Returns 1 if the value is bad (<= 0) or the configstring is blank
+@@ -201,6 +210,10 @@
+ 	cls.demofile = NULL;
+ 	cls.demorecording = false;
+ 	Com_Printf("Stopped demo.\n");
++
++#ifdef __EMSCRIPTEN__
++	wasm_export_file(rec_demo_path);
++#endif
+ }
+ 
+ /*
+@@ -247,6 +260,10 @@
+ 		return;
+ 	}
+ 
++#ifdef __EMSCRIPTEN__
++	memcpy(rec_demo_path, name, sizeof(rec_demo_path));
++#endif
++
+ 	cls.demorecording = true;
+ 
+ 	/* don't start saving messages until a non-delta compressed message is received */
+@@ -1033,6 +1050,12 @@
+ 
+ 	Key_WriteConsoleHistory();
+ 
++#ifdef __EMSCRIPTEN__
++	// The Emscripten runtime must stay alive after calling this, otherwise the
++	// save may not complete before the engine shuts down
++	wasm_sync_fs();
++#endif
++
+ 	OGG_Stop();
+ 
+ 	S_Shutdown();
+--- src/client/menu/menu.c	2026-11-28 09:08:16.177586700 -0500
++++ src/client/menu/menu.c	2026-11-28 09:07:15.500885300 -0500
+@@ -35,6 +35,10 @@
+ #include "../sound/header/local.h"
+ #include "header/qmenu.h"
+ 
++#ifdef __EMSCRIPTEN__
++#include "../../backends/wasm/header/capmouse.h"
++#endif
++
+ /* Number of the frames of the spinning quake logo */
+ #define NUM_CURSOR_FRAMES 15
+ static int m_cursor_width = 0;
+@@ -2676,6 +2680,10 @@
+ 	{
+ 		Cvar_Set("paused", "1");
+ 	}
++
++#ifdef __EMSCRIPTEN__
++	wasm_capture_mouse();
++#endif
+ }
+ 
+ static void
+@@ -3533,6 +3541,10 @@
+ 		menu_startdemoloop = true;
+ 
+ 		M_ForceMenuOff();
++
++#ifdef __EMSCRIPTEN__
++		wasm_capture_mouse();
++#endif
+ 	}
+ }
+ 
+@@ -3650,7 +3662,7 @@
+  * GAME MENU
+  */
+ 
+-static int m_game_cursor;
++// static int m_game_cursor;
+ 
+ static menuframework_s s_game_menu;
+ static menuaction_s s_easy_game_action;
+@@ -3679,6 +3691,10 @@
+ 
+ 	Cbuf_AddText("loading ; killserver ; wait ; newgame\n");
+ 	cls.key_dest = key_game;
++
++#ifdef __EMSCRIPTEN__
++	wasm_capture_mouse();
++#endif
+ }
+ 
+ static void
+@@ -3839,7 +3855,7 @@
+ 	s_game_menu.key  = Game_MenuKey;
+ 
+ 	M_PushMenu(&s_game_menu);
+-	m_game_cursor = 1;
++	// m_game_cursor = 1;
+ }
+ 
+ 
+@@ -4038,6 +4054,10 @@
+ 	}
+ 
+ 	M_ForceMenuOff();
++
++#ifdef __EMSCRIPTEN__
++	wasm_capture_mouse();
++#endif
+ }
+ 
+ static void
+@@ -4200,6 +4220,10 @@
+ 
+ 	Cbuf_AddText(va("save save%i\n", a->generic.localdata[0]));
+ 	M_ForceMenuOff();
++
++#ifdef __EMSCRIPTEN__
++	wasm_capture_mouse();
++#endif
+ }
+ 
+ static void
+@@ -4408,6 +4432,10 @@
+ 				NET_AdrToString(local_server_netadr[index]));
+ 	Cbuf_AddText(buffer);
+ 	M_ForceMenuOff();
++
++#ifdef __EMSCRIPTEN__
++	wasm_capture_mouse();
++#endif
+ }
+ 
+ static void
+@@ -4679,6 +4707,10 @@
+ 	}
+ 
+ 	M_ForceMenuOff();
++
++#ifdef __EMSCRIPTEN__
++	wasm_capture_mouse();
++#endif
+ }
+ 
+ void
