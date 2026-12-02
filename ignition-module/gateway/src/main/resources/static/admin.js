@@ -270,14 +270,15 @@
         t('Each visit and game: address, time, name, browser. '),
         b(c.count.toLocaleString('en-US') + (c.count === 1 ? ' connection, ' : ' connections, ') + kb),
         t(' in user-lib/quake2/connections/. Off records nothing more (what\'s there stays) and drops the start page\'s notice.'),
-        c.refused ? t(' ' + c.refused.toLocaleString('en-US') + ' not recorded since the gateway started: over the limits (10,000 a day, 500 start page visits a day from one address).') : null
+        c.refused ? t(' ' + c.refused.toLocaleString('en-US') + ' not recorded since the gateway started: over the limits (10,000 games and 10,000 start page visits a day, 500 visits a day from one address).') : null
       ]));
       area.appendChild(el('div', { style: 'margin:8px 0 14px' }, [del]));
       var px = input('cProxies', 'text', { placeholder: 'None' });
       px.value = c.proxies || '';
       area.appendChild(field('Trusted Proxies', px));
       area.appendChild(el('div', { 'class': 'd-hint', style: 'margin-top:-6px' }, [
-        t('Reverse proxies in front of the gateway, by address or range (10.20.0.0/24). Their X-Forwarded-For is believed, '
+        t('The reverse proxies in front of the gateway, by their own addresses (10.20.0.5), never a range that holds players: '
+          + 'their X-Forwarded-For is believed, '
           + 'for the log and the password lockouts; anyone else\'s is ignored, as anyone can send it. This browser: '),
         b(c.you || 'unknown'), t(c.via ? ', via proxy ' + c.via + '.' : ', direct.')
       ]));

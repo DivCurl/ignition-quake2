@@ -883,8 +883,8 @@ public class Quake2Servlet extends HttpServlet {
 
     /**
      * A POST from this gateway's own pages: its Origin (when sent) is where the browser addressed
-     * this gateway (the Host header, or behind a trusted proxy its X-Forwarded-Host or a Host
-     * without the port: ConnectionLog.sameHost).
+     * this gateway (the Host header, or behind a trusted proxy its X-Forwarded-Host:
+     * ConnectionLog.sameHost), port and all.
      */
     static boolean isSameOrigin(HttpServletRequest req) {
         String origin = req.getHeader("Origin");

@@ -67,9 +67,10 @@ import java.util.regex.Pattern;
  * believed only from the trusted proxies the admin lists.
  * <p>
  * Bounded, since the start page needs no password and a script can invent a new browser with
- * every request: at most {@value #DAY_ROWS} connections a day, and {@value #ADDRESS_VISITS} start
- * page visits a day from one address; what's over isn't recorded, only counted. The folder is
- * capped at {@link #CAP} bytes, the oldest days going first. Each day's rows and bytes are kept
+ * every request: at most {@value #DAY_ROWS} game connections and {@value #DAY_VISITS} start page
+ * visits a day, and {@value #ADDRESS_VISITS} visits a day from one address (an IPv6 address by its
+ * /64); what's over isn't recorded, only counted. Visits have caps of their own, so they can't
+ * crowd out the games. The folder is capped at {@link #CAP} bytes, the oldest days going first. Each day's rows and bytes are kept
  * as running totals, and reading back holds one day's rows at a time.
  */
 final class ConnectionLog implements AutoCloseable {
@@ -82,13 +83,14 @@ final class ConnectionLog implements AutoCloseable {
     static final long VISIT_MS = 5 * 60_000L;
     /** A game's WebSocket closed and opened again this soon (a page reconnecting) is the same connection */
     static final long REJOIN_MS = 60_000L;
+    /** Open start page visits at most, and open game connections at most (each kind its own) */
     static final int MAX_OPEN = 5000;
-    /** Connections recorded a day at most, and start page visits a day from one address */
-    static final int DAY_ROWS = 10_000, ADDRESS_VISITS = 500;
+    /** Game connections and start page visits recorded a day at most (each its own), and visits a day from one address */
+    static final int DAY_ROWS = 10_000, DAY_VISITS = 10_000, ADDRESS_VISITS = 500;
     /** The folder's size at most: past it, the oldest days go first */
     static final long CAP = 256L << 20;
     /** Lines read from one day's file at most (a day holds at most two lines a connection) */
-    private static final int MAX_LINES = DAY_ROWS * 3;
+    private static final int MAX_LINES = (DAY_ROWS + DAY_VISITS) * 3;
     private static final Pattern DAY_FILE = Pattern.compile("(\\d{4}-\\d{2}-\\d{2})\\.jsonl");
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -142,9 +144,10 @@ final class ConnectionLog implements AutoCloseable {
     private final Map<String, Conn> open = new ConcurrentHashMap<>();
     private final Object fileLock = new Object();
     private boolean closed;
-    /** Under fileLock: each day's {connections, bytes}; today's visits by address; refused since the start */
+    /** Under fileLock: each day's {connections, bytes}; today's visits and games, visits by address; refused since the start */
     private final TreeMap<String, long[]> days = new TreeMap<>();
     private String countedDay = "";
+    private int dayVisits, dayGames;
     private final Map<String, Integer> visitsByAddress = new HashMap<>();
     private long refused;
 
@@ -243,8 +246,9 @@ final class ConnectionLog implements AutoCloseable {
      * Where the browser addressed this gateway, for the same-origin check: the Host header, and
      * from a trusted proxy (which may rewrite Host) also the X-Forwarded-Host it set (the last
      * one, the nearest proxy's). True if the page's origin (its host and port) is one of them.
-     * A trusted proxy may also drop the port (nginx's {@code $host}, in Host or X-Forwarded-Host):
-     * then the origin's host alone is compared. Nobody else's X-Forwarded-Host is believed.
+     * A host without a port is the default port, as the origin's is: a proxy that drops the port
+     * (nginx's {@code $host}) works only on the default port, as otherwise a page on another port of
+     * the same host name (another site) would pass. Nobody else's X-Forwarded-Host is believed.
      */
     boolean sameHost(HttpServletRequest req, String authority) {
         if (authority == null || authority.isEmpty()) {
@@ -261,32 +265,15 @@ final class ConnectionLog implements AutoCloseable {
         if (fwd != null) {
             String[] hops = fwd.split(",");
             String h = hops[hops.length - 1].trim();
-            if (h.equalsIgnoreCase(authority) || sameWithoutPort(h, authority)) {
-                return true;
-            }
+            return h.equalsIgnoreCase(authority);
         }
-        return host != null && sameWithoutPort(host.trim(), authority);
-    }
-
-    /** A host without a port ("example.com", "[::1]") is the origin's host, whatever its port. */
-    private static boolean sameWithoutPort(String h, String authority) {
-        String bare = hostOnly(authority);
-        return !h.isEmpty() && h.equals(hostOnly(h)) && !bare.equals(authority) && h.equalsIgnoreCase(bare);
-    }
-
-    /** An authority's host, without its port: "example.com:8088" is "example.com", "[::1]:80" is "[::1]". */
-    private static String hostOnly(String authority) {
-        if (authority.startsWith("[")) {
-            int end = authority.indexOf(']');
-            return end < 0 ? authority : authority.substring(0, end + 1);
-        }
-        int colon = authority.lastIndexOf(':');
-        return colon < 0 ? authority : authority.substring(0, colon);
+        return false;
     }
 
     /**
      * Every line of a header joined with commas, as one list: a proxy may add a line of its own
      * rather than append to the client's (perhaps forged) one, and the list is read from the right.
+     * A long one keeps its right-hand end, so a client's long line can't push the proxy's out.
      */
     private static String joined(HttpServletRequest req, String header) {
         java.util.Enumeration<String> e = req.getHeaders(header);
@@ -294,14 +281,26 @@ final class ConnectionLog implements AutoCloseable {
             return req.getHeader(header);
         }
         StringBuilder sb = new StringBuilder();
-        while (e.hasMoreElements() && sb.length() < 4096) {
+        while (e.hasMoreElements()) {   // every line: the server bounds the request's headers
             String v = e.nextElement();
             if (v != null && !v.isBlank()) {
                 sb.append(sb.length() > 0 ? "," : "").append(v);
             }
         }
-        return sb.length() == 0 ? null : sb.toString();
+        int start = 0;
+        if (sb.length() > FORWARDED_MAX) {
+            // The right-hand end, where the nearest proxies' entries are, cut between two entries
+            start = sb.length() - FORWARDED_MAX;
+            if (sb.charAt(start - 1) != ',') {
+                int comma = sb.indexOf(",", start);
+                start = comma < 0 ? sb.length() : comma + 1;
+            }
+        }
+        return start >= sb.length() ? null : sb.substring(start);
     }
+
+    /** A forwarded header's characters read at most */
+    private static final int FORWARDED_MAX = 4096;
 
     private boolean trusted(String addr) {
         byte[] a = literal(addr);
@@ -382,6 +381,9 @@ final class ConnectionLog implements AutoCloseable {
             if (bits < 0) {
                 bits = a.length * 8;
             }
+            if (bits == 0) {   // every client could then choose its own address
+                return "Not a proxy: " + p + " is every address. List the proxies' own addresses.";
+            }
             if (out.size() >= 64) {
                 return "At most 64 trusted proxies.";
             }
@@ -391,16 +393,20 @@ final class ConnectionLog implements AutoCloseable {
         return null;
     }
 
-    // Browsers by their own tokens, in this order (Edge and Opera say Chrome too, Chrome says Safari)
+    // Browsers by their own tokens, in this order (Edge and Opera say Chrome too, Chrome says Safari).
+    // Possessive runs: a User-Agent is anyone's, and a pattern that backtracks costs the gateway
     private static final String[][] BROWSERS = {
         {"Edg(?:e|A|iOS)?/(\\d+)", "Edge"}, {"OPR/(\\d+)", "Opera"}, {"SamsungBrowser/(\\d+)", "Samsung Internet"},
         {"Firefox/(\\d+)", "Firefox"}, {"FxiOS/(\\d+)", "Firefox"}, {"CriOS/(\\d+)", "Chrome"}, {"Chrome/(\\d+)", "Chrome"},
-        {"Version/(\\d+)[.\\d]* (?:Mobile/\\S+ )?Safari/", "Safari"},
+        {"Version/(\\d++)(?:\\.\\d++)*+ (?:Mobile/\\S++ )?Safari/", "Safari"},
     };
     private static final String[][] SYSTEMS = {
         {"Windows", "Windows"}, {"Android", "Android"}, {"iPhone|iPad|iPod", "iOS"}, {"CrOS", "ChromeOS"},
         {"Mac OS X|Macintosh", "macOS"}, {"Linux|X11", "Linux"},
     };
+    private static final Pattern[] BROWSER_RES = compile(BROWSERS), SYSTEM_RES = compile(SYSTEMS);
+    /** User-Agent characters looked at, at most (a real one is a few hundred) */
+    private static final int UA_MAX = 512;
     private static final Pattern TOOL = Pattern.compile("^([A-Za-z][A-Za-z0-9_.-]{0,20})/(\\d+(?:\\.\\d+)?)");
 
     /** The User-Agent shortened: "Chrome 142 · Windows", "Other (curl 8.9)", "Other". Nothing else of it is kept. */
@@ -408,24 +414,38 @@ final class ConnectionLog implements AutoCloseable {
         if (ua == null || ua.isBlank()) {
             return "Other";
         }
+        if (ua.length() > UA_MAX) {   // anyone can send one, before any login
+            ua = ua.substring(0, UA_MAX);
+        }
         String os = "";
-        for (String[] s : SYSTEMS) {
-            if (Pattern.compile(s[0]).matcher(ua).find()) {
-                os = s[1];
+        for (int i = 0; i < SYSTEMS.length; i++) {
+            if (SYSTEM_RES[i].matcher(ua).find()) {
+                os = SYSTEMS[i][1];
                 break;
             }
         }
-        for (String[] b : BROWSERS) {
-            Matcher mt = Pattern.compile(b[0]).matcher(ua);
-            if (mt.find() && ua.startsWith("Mozilla/")) {
-                return b[1] + " " + mt.group(1) + (os.isEmpty() ? "" : " · " + os);
+        if (ua.startsWith("Mozilla/")) {
+            for (int i = 0; i < BROWSERS.length; i++) {
+                Matcher mt = BROWSER_RES[i].matcher(ua);
+                if (mt.find()) {
+                    return BROWSERS[i][1] + " " + mt.group(1) + (os.isEmpty() ? "" : " · " + os);
+                }
+            }
+        } else {
+            Matcher t = TOOL.matcher(ua);
+            if (t.find()) {
+                return "Other (" + t.group(1) + " " + t.group(2) + ")";
             }
         }
-        Matcher t = TOOL.matcher(ua);
-        if (t.find() && !ua.startsWith("Mozilla/")) {
-            return "Other (" + t.group(1) + " " + t.group(2) + ")";
-        }
         return "Other" + (os.isEmpty() ? "" : " · " + os);
+    }
+
+    private static Pattern[] compile(String[][] table) {
+        Pattern[] p = new Pattern[table.length];
+        for (int i = 0; i < table.length; i++) {
+            p[i] = Pattern.compile(table[i][0]);
+        }
+        return p;
     }
 
     private static String clean(String s, int max) {
@@ -509,8 +529,9 @@ final class ConnectionLog implements AutoCloseable {
 
     private void start(Conn c, Where w, long now) {
         String day = LocalDate.ofInstant(Instant.ofEpochMilli(now), zone).toString();
+        boolean visit = "start".equals(c.game);
         synchronized (fileLock) {
-            if (open.size() >= MAX_OPEN || !admit(day, c.game, w.addr)) {
+            if (openOf(visit) >= MAX_OPEN || !admit(day, visit, w.addr)) {
                 refused++;   // pages that invent browsers: counted, not recorded
                 return;
             }
@@ -556,25 +577,57 @@ final class ConnectionLog implements AutoCloseable {
         }
     }
 
+    /** Open connections of one kind: start page visits, or games. */
+    private int openOf(boolean visits) {
+        if (open.size() < MAX_OPEN) {
+            return open.size();
+        }
+        int n = 0;
+        for (String k : open.keySet()) {
+            if (k.startsWith("visit:") == visits) {
+                n++;
+            }
+        }
+        return n;
+    }
+
     /** Under fileLock: a new connection on that day fits the limits (and is counted). */
-    private boolean admit(String day, String game, String addr) {
+    private boolean admit(String day, boolean visit, String addr) {
         if (!day.equals(countedDay)) {
             countedDay = day;
             visitsByAddress.clear();
+            dayVisits = 0;
+            dayGames = 0;
         }
-        long[] d = days.computeIfAbsent(day, k -> new long[2]);
-        if (d[0] >= DAY_ROWS) {
-            return false;
-        }
-        if ("start".equals(game)) {
-            int v = visitsByAddress.getOrDefault(addr, 0);
-            if (v >= ADDRESS_VISITS) {
+        if (visit) {
+            String net = network(addr);
+            int v = visitsByAddress.getOrDefault(net, 0);
+            if (dayVisits >= DAY_VISITS || v >= ADDRESS_VISITS) {
                 return false;
             }
-            visitsByAddress.put(addr, v + 1);
+            visitsByAddress.put(net, v + 1);
+            dayVisits++;
+        } else {
+            if (dayGames >= DAY_ROWS) {
+                return false;
+            }
+            dayGames++;
         }
-        d[0]++;
+        days.computeIfAbsent(day, k -> new long[2])[0]++;
         return true;
+    }
+
+    /** What an address's visits are counted by: itself, or an IPv6 address's /64 (one home or host often has a whole one). */
+    static String network(String addr) {
+        byte[] a = literal(addr);
+        if (a == null || a.length != 16) {
+            return addr;
+        }
+        StringBuilder sb = new StringBuilder("v6:");
+        for (int i = 0; i < 8; i++) {
+            sb.append(Character.forDigit(a[i] >> 4 & 15, 16)).append(Character.forDigit(a[i] & 15, 16));
+        }
+        return sb.append("/64").toString();
     }
 
     private void write(String day, String line) {
@@ -598,6 +651,8 @@ final class ConnectionLog implements AutoCloseable {
         synchronized (fileLock) {
             days.clear();
             visitsByAddress.clear();
+            dayVisits = 0;
+            dayGames = 0;
             countedDay = today;
             for (File f : dayFiles()) {
                 String day = f.getName().substring(0, 10);
@@ -609,10 +664,13 @@ final class ConnectionLog implements AutoCloseable {
                         if (l.contains("\"t0\":")) {
                             n++;
                             if (isToday && l.contains("\"game\":\"start\"")) {
+                                dayVisits++;
                                 Conn c = parseFirst(l);
                                 if (c != null) {
-                                    visitsByAddress.merge(c.addr, 1, Integer::sum);
+                                    visitsByAddress.merge(network(c.addr), 1, Integer::sum);
                                 }
+                            } else if (isToday) {
+                                dayGames++;
                             }
                         }
                     }
@@ -723,6 +781,8 @@ final class ConnectionLog implements AutoCloseable {
                 delete(f);
             }
             visitsByAddress.clear();
+            dayVisits = 0;
+            dayGames = 0;
             refused = 0;
         }
     }

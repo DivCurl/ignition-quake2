@@ -300,7 +300,7 @@ server {
 | nginx's Host | Same-origin POSTs and the WebSocket |
 |---|---|
 | `$http_host` (above) | Work, listed or not |
-| `$host` | `$host` drops the port: works when the browser uses the default port (tested on 80), otherwise only with the proxy listed |
+| `$host` | `$host` drops the port: works only when the browser uses the default port (tested on 80). On any other port it's 403, listed or not, since a page on another port of the same name is another site |
 | Left alone (nginx rewrites it to the gateway's address) | 403, unless the proxy is listed and sends `X-Forwarded-Host` |
 
 `X-Forwarded-Host` is only believed from a listed proxy. Have the proxy set it itself, as above,
@@ -347,7 +347,7 @@ days at first), and [Download CSV] with the same filters.
 |---|---|---|
 | Keep Connections | 30 days | 7, 30, 90 or 365 days: older days are deleted (checked every 15 seconds). **Off** records nothing new and keeps what's there; the start page's notice goes away |
 | [Delete All Now] | | Deletes every recorded connection at once (a second click within 4 seconds confirms) |
-| Trusted Proxies | None | Reverse proxies in front of the gateway, by address or range (`10.20.0.5, 10.30.0.0/16`). Only from these is `X-Forwarded-For` believed (every line of it, read from the right past any other trusted proxy); the row then says "via proxy", and the password lockouts count by the forwarded address. Their `X-Forwarded-Host`, or a `Host` without the port, also passes the same-origin check ([Reverse proxies](#reverse-proxies)). Anyone else's headers are ignored, since anyone can send them. Addresses only, never names |
+| Trusted Proxies | None | Reverse proxies in front of the gateway, by address or range (`10.20.0.5, 10.30.0.0/16`). Only from these is `X-Forwarded-For` believed (every line of it, read from the right past any other trusted proxy); the row then says "via proxy", and the password lockouts count by the forwarded address. Their `X-Forwarded-Host` also passes the same-origin check, port and all ([Reverse proxies](#reverse-proxies)). Anyone else's headers are ignored, since anyone can send them. Addresses only, never names. List only the proxies: see the warning below |
 
 The files are JSON lines, one a day, in `user-lib/quake2/connections/` (`2026-12-02.jsonl`, the
 gateway's days), a line when a connection opens and another when it ends. A start page visit counts
@@ -355,8 +355,14 @@ as connected until 5 minutes pass without a request from that browser; a play pa
 within a minute stays one connection. Nothing from the log goes into the metrics or the gateway's
 log.
 
-The start page needs no password, so the log has limits a script can't push past: 10,000
-connections a day, 500 start page visits a day from one address, and 256 MB for the folder (the
+**List only the proxies themselves.** Anyone who reaches the gateway from a listed address or
+range can say who they are in `X-Forwarded-For`, and the lockouts and the log believe it. So never
+list a range that holds players (an office subnet with the proxy in it), and `0.0.0.0/0` and `::/0`
+are refused.
+
+The start page needs no password, so the log has limits a script can't push past: 10,000 game
+connections and 10,000 start page visits a day (each their own, so visits can't crowd out games),
+500 visits a day from one address (an IPv6 address by its /64), and 256 MB for the folder (the
 oldest days go first). What's over isn't recorded; Admin Settings and the Connections page say how
 many weren't.
 

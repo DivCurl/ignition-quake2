@@ -15,9 +15,13 @@
 #   docker run -d --name quake2-test-nginx --network quake2-test-proxynet --ip 172.31.252.10 -p 18106:80 nginx:1.27.5-alpine
 #   for i in 1 2; do docker run -d --name quake2-test-client$i --network quake2-test-proxynet \
 #     --ip 172.31.252.2$i python:3.13-alpine sleep infinity; docker cp spike/proxy/pc.py quake2-test-client$i:/pc.py; done
-# Usage: python spike/proxy/proxytest.py [VARIANT...] [--no-lockouts]   (the lockouts hold 5 minutes)
+#   docker create --name quake2-test-haproxy --network quake2-test-proxynet --ip 172.31.252.11 haproxy:3.0.5-alpine   (for --haproxy)
+#   docker cp spike/proxy/haproxy.cfg quake2-test-haproxy:/usr/local/etc/haproxy/haproxy.cfg; docker start quake2-test-haproxy
+# Usage: python spike/proxy/proxytest.py [VARIANT...] [--no-lockouts] [--long] [--haproxy]   (the lockouts hold 5 minutes)
 #        python spike/proxy/proxytest.py [--end-all] [--set VARIANT [--trust|--no-trust]]   (for browser.sh)
-# Afterwards: docker rm -f quake2-test-nginx quake2-test-client1 quake2-test-client2 quake2-test-proxy;
+# --long: a long forged X-Forwarded-For and a long User-Agent through nginx; --haproxy: the forged
+# X-Forwarded-For through HAProxy, which adds a line of its own rather than append to the client's.
+# Afterwards: docker rm -f quake2-test-nginx quake2-test-haproxy quake2-test-client1 quake2-test-client2 quake2-test-proxy;
 # docker network rm quake2-test-proxynet
 import json, os, re, secrets, subprocess, sys, tempfile, time
 
@@ -112,13 +116,16 @@ def you(where, base, extra=None):
 
 
 def passes(variant, on, port80):
-    """Whether the fixed module should take a same-origin request through nginx in this setup."""
+    """Whether the fixed module should take a same-origin request through nginx in this setup. A
+    host without a port is the default port (80 here), never another."""
     if variant in ("http_host", "recommended"):
         return True
-    if variant in ("host", "host_xfh"):
-        return port80 or on       # $host drops the port: the bare host only from a trusted proxy
+    if variant == "host":
+        return port80             # $host drops the port: the default port alone, trusted or not
+    if variant == "host_xfh":
+        return port80 or on       # X-Forwarded-Host ($http_host, port and all) from a trusted proxy
     if variant == "xfh":
-        return on                 # Host rewritten; X-Forwarded-Host ($host) only from a trusted proxy
+        return on and port80      # Host rewritten; X-Forwarded-Host ($host, no port) from a trusted proxy
     return False                  # default: Host rewritten, nothing else
 
 
@@ -172,6 +179,43 @@ for variant in only:
                req("host", "WS", "ws://127.0.0.1:18106/system/quake2-ws?session=none", {"Origin": ORIGIN_HN})["s"], 101 if ok18106 else 403)
         record(variant, t, "WebSocket handshake, Origin evil.example",
                req("host", "WS", "ws://127.0.0.1:18106/system/quake2-ws?session=none", {"Origin": "http://evil.example"})["s"], 403)
+
+# Long headers: a forged X-Forwarded-For past 4 KB can't hide the proxy's own entry, and a long
+# User-Agent costs the gateway no more than a short one
+if "--long" in sys.argv:
+    nginx("recommended")
+    trust(True)
+    forged = ", ".join(["203.0.113.9"] * 400) + ", 203.0.113.77"
+    record("long", "trusted", "address: client1 via nginx, 5 KB XFF forged",
+           you("quake2-test-client1", CN, {"X-Forwarded-For": forged}), C1 + " via " + NGINX_IP)
+
+    def timed(ua, n=10):
+        t0 = time.time()
+        codes = {req("host", "GET", HN, {"User-Agent": ua})["s"] for _ in range(n)}
+        return codes, (time.time() - t0) * 1000 / n
+
+    timed("warm-up/1.0", 3)
+    short_codes, short_ms = timed("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/142.0.0.0 Safari/537.36")
+    long_codes, long_ms = timed("Mozilla/5.0 x Version/" + "1" * 7000 + "x")
+    record("long", "trusted", "GET start page via nginx, 7,000-digit User-Agent", sorted(long_codes), [200])
+    print("     long User-Agent %.0f ms a request, a short one %.0f ms" % (long_ms, short_ms))
+    record("long", "trusted", "7,000-digit User-Agent costs under 50 ms more", long_ms < short_ms + 50, True)
+    trust(False)
+
+# HAProxy's option forwardfor adds a line of its own after the client's: a long forged first line
+# must not push it out
+if "--haproxy" in sys.argv:
+    HAPROXY_IP = "172.31.252.11"
+    CH = "http://quake2-test-haproxy/system/quake2/"
+    r = req("host", "POST", HG + "connections/settings", AC, "keepDays=30&proxies=" + HAPROXY_IP)
+    assert r["s"] == 200, r
+    record("haproxy", "trusted", "address: client1 via HAProxy", you("quake2-test-client1", CH), C1 + " via " + HAPROXY_IP)
+    record("haproxy", "trusted", "address: client1 via HAProxy, XFF forged",
+           you("quake2-test-client1", CH, {"X-Forwarded-For": "203.0.113.77"}), C1 + " via " + HAPROXY_IP)
+    forged = ", ".join(["203.0.113.9"] * 400) + ", 203.0.113.77"
+    record("haproxy", "trusted", "address: client1 via HAProxy, 5 KB XFF forged",
+           you("quake2-test-client1", CH, {"X-Forwarded-For": forged}), C1 + " via " + HAPROXY_IP)
+    trust(False)
 
 # Lockouts per client: the play password, five wrong guesses from client1 through nginx
 if "--no-lockouts" not in sys.argv:
