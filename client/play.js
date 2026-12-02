@@ -25,6 +25,28 @@
   var load = function (k, d) { try { var v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } };
   var store = function (k, v) { try { localStorage.setItem(k, v); } catch (e) { /* this visit only */ } };
 
+  // The tab keeps the page's own title ("Ignition Quake II"): the engine names its window ("Yamagi
+  // Quake II 8.70 - OpenGL ES 3.0"), which Emscripten writes to document.title
+  (function () {
+    var title = document.title;
+    try {
+      Object.defineProperty(document, 'title', { configurable: true, get: function () { return title; }, set: function () {} });
+    } catch (e) { /* the engine's title shows in the tab */ }
+  })();
+
+  // The browser may refuse the mouse (just after Esc, or when not asked from a click or key), and
+  // the next click or key asks again. Every request has its refusal caught here, so none lands in
+  // the console as an unhandled error
+  (function () {
+    var c = $('canvas'), lock = c.requestPointerLock;
+    if (!lock) return;
+    c.requestPointerLock = function () {
+      var p = lock.apply(this, arguments);
+      if (p && p.catch) p.catch(function () {});
+      return p;
+    };
+  })();
+
   var renderer = window.Q2_RENDERER === 'soft' ? 'soft' : 'gles3';
   var game = window.Q2_GAME || null;
   var resolution = load('q2.resolution', 'native');
