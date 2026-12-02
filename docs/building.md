@@ -278,6 +278,11 @@ another certificate.
 security settings; an unsigned one needs `-Dignition.allowunsignedmodules=true`. `-Target 2027` /
 `--target 2027` writes a package for Ignition 2027.x, as in ignition-quake.
 
+`-Target all` / `--target all` writes both packages in one run and asks for the signing password
+just once. `-All` / `--all` builds everything the port makes, which for now is those same two.
+`-Demo` / `--demo` is there for a demo build, but this port has none yet, so it says so and stops.
+Each run ends with a short list of the files it wrote.
+
 **In the gateway** (`ignition-module/gateway/`):
 
 | Class | What it does |
@@ -331,8 +336,7 @@ the version in `module.xml`:
 A release, in order:
 
 1. Bump the version: `module.xml` (with the day's build number), `GatewayHook`, the poms.
-2. Build, then package and sign both targets (`package-quake2-modl.ps1`, and again with
-   `-Target 2027`).
+2. Build, then package and sign both targets (`package-quake2-modl.ps1 -Target all`).
 3. Run the version test on every Ignition version with `-Signed`, and update the README's
    compatibility table.
 4. Commit, tag (`git tag vX.Y.Z`), and push both (`git push origin main vX.Y.Z`).

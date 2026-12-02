@@ -112,7 +112,7 @@ for i in "${!TARGET_SUFFIXES[@]}"; do
         problems+=("$(basename "$plain") is not signed")
         MOD_FILES+=("$plain"); MOD_SIGNED+=(false)
     else
-        die "no module for ${TARGET_NAMES[$i]}: $(basename "$signed") (ignition-module/package-quake2-modl.sh)"
+        die "no module for ${TARGET_NAMES[$i]}: $(basename "$signed") (ignition-module/package-quake2-modl.sh --target all)"
     fi
     MOD_FOR+=("${TARGET_NAMES[$i]}")
 done
