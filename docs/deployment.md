@@ -69,8 +69,11 @@ scaled to fit), **Music & Movies**, **Frame Rate** and **Diagnostics**. The brow
 ### Single player
 
 Pick the game (**The Reckoning** and **Ground Zero** show up when their data is there), the skill
-and the level, then **Start Game**. You can start on any level. A later level normally means
-blaster only, so a box (ticked by default) hands you all weapons, full ammo and body armor.
+and the level, then **Start Game**. You can start on any level, with the blaster alone as Quake II
+itself starts one. **Start with Full Health, Armor and Weapons** (off unless you turn it on; the
+browser remembers it) hands you every weapon, full ammo, body armor and 100 health as the level
+begins, and again if you die there and load its autosave. No keys or powerups, and nothing when you
+load any other save: it has what you had.
 **Continue My Game** goes back to this browser's running game, or loads a signed-in player's newest
 save.
 

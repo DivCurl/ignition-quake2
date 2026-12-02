@@ -337,9 +337,10 @@ final class Pages {
           .append(select("skill", "Skill", new String[][] {{"0", "Easy"}, {"1", "Medium"}, {"2", "Hard"}, {"3", "Hard+"}}, "1"))
           .append(select("startMap", "Level", new String[][] {{"base1", "base1 (Outer Base)"}}, "base1"))
           .append("</div>")
-          .append("<label class=\"check\" id=\"kitRow\" style=\"margin:12px 0 0 0;visibility:hidden\" ")
-          .append("title=\"A level started on its own begins with the blaster only: the game doesn't know what you'd have collected by then\">")
-          .append("<input type=\"checkbox\" id=\"kit\" checked> Start a later level with all weapons, full ammo and body armor</label>")
+          .append("<label class=\"check\" style=\"margin:12px 0 0 0\" ")
+          .append("title=\"Every weapon with full ammo, body armor (200) and 100 health as the level begins. No keys or powerups. ")
+          .append("Not when loading a save. Off: the blaster alone, as Quake II itself starts a level.\">")
+          .append("<input type=\"checkbox\" id=\"loadout\"> Start with Full Health, Armor and Weapons</label>")
           .append("<div class=\"btn-row\"><button class=\"btn\" id=\"spStart\"").append(disabled).append(">Start Game</button>")
           .append("<button class=\"btn btn-alt\" id=\"spContinue\"")
           .append(mine != null ? " data-game=\"" + esc(mine) + "\" data-gamedir=\"" + esc(mineDir) + "\" title=\"Back to your running game\""

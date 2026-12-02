@@ -85,6 +85,10 @@ static qboolean HL_SaveSlot(const char *s)
 	return s[4] == '1' && s[5] >= '0' && s[5] <= '5' && !s[6];
 }
 
+/* The browser client's loads so far, and whether the last was the autosave
+   (save0), for the gateway's full loadout (HL_ServerLoads) */
+static int hl_loads, hl_load_autosave;
+
 /*
  * The browser client's save and load: it has no server of its own, so it
  * forwards them, and patch 04 offers the server each command neither it
@@ -120,10 +124,20 @@ qboolean HL_ClientCommand(void)
 	}
 	else
 	{
+		hl_loads++;
+		hl_load_autosave = strcmp(Cmd_Argv(1), "save0") == 0;
 		Cbuf_AddText(va("load %s\n", Cmd_Argv(1)));
 	}
 
 	return true;
+}
+
+/* The browser client's loads so far, times 2, plus 1 when the last was the
+   autosave (save0: the level as it began, which the Load menu offers after
+   dying). The gateway gives its full loadout again for that one (GameServer) */
+int HL_ServerLoads(void)
+{
+	return hl_loads * 2 + hl_load_autosave;
 }
 
 /* hl_save NAME: the server's save, with its messages ("Saving game...",
@@ -143,9 +157,9 @@ static void HL_Save_f(void)
 }
 
 /* hl_player COMMAND...: a game command as the single player typed it, run only
-   while the player is in the game. The gateway's full equipment for a game
-   started on a later level ("give weapons", "give ammo", "give armor"; the
-   game allows give in single-player) */
+   while the player is in the game. The gateway's full loadout ("give health",
+   "give weapons", "give ammo", "give armor"; the game allows give in
+   single-player) */
 static void HL_Player_f(void)
 {
 	char text[256];

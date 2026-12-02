@@ -158,6 +158,8 @@ public final class Quake2Engine implements AutoCloseable {
     private final ExportFunction fnFrame, fnFramebuffer, fnWidth, fnHeight, fnClState, fnTimedemoFrames, fnSvMap, fnSvClientState;
     private final ExportFunction fnKey, fnChar, fnMouse, fnCmd, fnAlloc, fnFree;
 
+    private final ExportFunction fnSvLoads;
+
     public Quake2Engine(Program program, Config config) {
         List<String> argv = new ArrayList<>();
         argv.add("quake2");
@@ -222,6 +224,7 @@ public final class Quake2Engine implements AutoCloseable {
         fnCmd = instance.export("q2_cmd");
         fnAlloc = instance.export("q2_alloc");
         fnFree = instance.export("q2_free");
+        fnSvLoads = instance.export("q2_sv_loads");
     }
 
     /**
@@ -241,6 +244,14 @@ public final class Quake2Engine implements AutoCloseable {
     /** The map this engine's server is on ("base1"), or "" when it runs no server. */
     public String serverMap() {
         return memory.readCString((int) fnSvMap.apply()[0]);
+    }
+
+    /**
+     * The single player's loads of a save so far (asked by their browser client), times 2, plus 1
+     * when the last one was the autosave ("save0", the level as it began).
+     */
+    public int serverLoads() {
+        return (int) fnSvLoads.apply()[0];
     }
 
     /** The server's first player slot: -1 no server, 0 free, 1 zombie, 2 connected (loading), 3 in the game. */

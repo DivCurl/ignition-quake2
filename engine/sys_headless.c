@@ -756,6 +756,10 @@ Q2_EXPORT("q2_framebuffer") unsigned int *q2_framebuffer(void) { return hl_frame
 Q2_EXPORT("q2_width") int q2_width(void) { return hl_frame_width; }
 Q2_EXPORT("q2_height") int q2_height(void) { return hl_frame_height; }
 
+/* The browser client's loads so far, times 2, plus 1 when the last was the autosave */
+int HL_ServerLoads(void);	/* sv_headless.c */
+Q2_EXPORT("q2_sv_loads") int q2_sv_loads(void) { return HL_ServerLoads(); }
+
 /* The server's current map ("base1"), or "" when no server runs */
 const char *HL_ServerMap(void);	/* sv_headless.c */
 Q2_EXPORT("q2_sv_map") const char *q2_sv_map(void) { return HL_ServerMap(); }

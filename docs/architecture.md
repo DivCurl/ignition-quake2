@@ -145,6 +145,7 @@ no library.
 | `q2_init(width, height)` | `Qcommon_Init` with the WASI arguments as the command line (patch 01 makes it return) |
 | `q2_frame()` | One pass of the main loop with real elapsed time |
 | `q2_sv_map()`, `q2_sv_client_state()` | The server's map; its first player slot's state (single-player pauses on it) |
+| `q2_sv_loads()` | The player's loads so far, and whether the last was the autosave (the full loadout comes again for that one) |
 | `q2_cl_state()` | The local client's state (the data analyzer and the load test's headless clients) |
 | `q2_cmd(text)` | Console text (`Cbuf_AddText`) |
 | `q2_key`, `q2_char`, `q2_mouse` | Input, for the benchmark and analyzer runs |

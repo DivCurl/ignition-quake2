@@ -45,6 +45,8 @@ Provided as-is. Please read the [Disclaimer](#disclaimer) before installing.
   is its own WebAssembly instance, so if one falls over, it takes only itself down.
 - **Pick up where you left off.** A reload drops you back in the same spot. The game pauses while
   you're away.
+- **Any level, fully armed if you like.** Start on any level, and tick Start with Full Health,
+  Armor and Weapons for every weapon, full ammo and body armor as it begins.
 - **Quick first start.** The first visit downloads the first level's data (about 25 MB) and you're
   playing; the rest arrives in the background and stays in the browser for next time.
 - **Browser check.** Before downloading anything, it checks graphics, memory, storage and the

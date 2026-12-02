@@ -44,7 +44,7 @@ import java.util.regex.Pattern;
  *   licenses[/NAME]         the licenses of this module and of what it includes (from the jar)
  *   static/NAME             the pages' images and scripts (from the jar)
  *   branding/NAME           an optional logo from user-lib/quake2/branding/ (only those the start page shows)
- *   POST start              starts a game for this browser (game, skill, map, kit; or load: a save of the
+ *   POST start              starts a game for this browser (game, skill, map, loadout; or load: a save of the
  *                           signed-in player's, of that game): {"game": id, "gamedir": dir},
  *                           in the signed-in player's folder, or anonymous (a folder of the game's own);
  *                           with the play password on, needs a play pass: else 401 {"needPassword": true}.
@@ -282,10 +282,10 @@ public class Quake2Servlet extends HttpServlet {
                 if (level != null && m.maps(o.game).contains(level.trim().toLowerCase(java.util.Locale.ROOT))) {
                     o.map = level.trim().toLowerCase(java.util.Locale.ROOT);
                 }
-                // A later level with full equipment (the start page's checkbox); not the first level
-                java.util.List<String> levels = m.maps(o.game);
-                o.kit = "1".equals(req.getParameter("kit")) && o.map != null && !levels.isEmpty()
-                        && !o.map.equals(levels.get(0));
+                // The full loadout, on any level (the start page's checkbox; kit=1 from a start page
+                // cached before it was renamed)
+                o.kit = ("1".equals(req.getParameter("loadout")) || "1".equals(req.getParameter("kit")))
+                        && o.map != null;
                 String mode = String.valueOf(req.getParameter("mode"));
                 if (mode.equals("coop") || mode.equals("deathmatch") || mode.equals("ctf")) {
                     hostMatch(m, games, o, mode, browser, req, resp);

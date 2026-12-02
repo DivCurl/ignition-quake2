@@ -60,15 +60,11 @@
   $('game').addEventListener('change', showStart);
   showStart();
 
-  // A later level: all weapons, full ammo and body armor (on unless turned off; kept in the browser)
-  const kit = $('kit');
-  if (load('q2.kit', 'on') === 'off') kit.checked = false;
-  kit.addEventListener('change', () => store('q2.kit', kit.checked ? 'on' : 'off'));
-  const laterLevel = () => $('startMap').selectedIndex > 0;
-  const showKit = () => { $('kitRow').style.visibility = laterLevel() ? 'visible' : 'hidden'; };
-  $('startMap').addEventListener('change', showKit);
-  $('game').addEventListener('change', showKit);
-  showKit();
+  // Start with Full Health, Armor and Weapons, on any level: off unless this browser turned it on
+  // (a key of its own: the old q2.kit meant on unless turned off)
+  const loadout = $('loadout');
+  loadout.checked = load('q2.loadout', '0') === '1';
+  loadout.addEventListener('change', () => store('q2.loadout', loadout.checked ? '1' : '0'));
 
   const playPage = (game, gamedir) => '/system/quake2/client/' + ($('renderer').value === 'soft' ? 'soft.html' : 'index.html')
     + '?game=' + encodeURIComponent(game) + (gamedir && gamedir !== 'baseq2' ? '&gamedir=' + encodeURIComponent(gamedir) : '');
@@ -76,16 +72,26 @@
   // Games open in a tab of their own, so the start page stays open: one tab, reused by the next
   // game. Browsers allow a new tab only while handling a click, so it is opened at the click,
   // before the gateway is asked, and shows the game once it has started (closed again if it
-  // can't). Without a tab (blocked, or no click: a shared link), the game opens here.
+  // can't). Without a tab (blocked, or no click: a signed-in player's shared link), the game
+  // opens here.
   const GAME_TAB = 'quake2-game';
+  // This page in the game's own tab (its Back with the start page's tab gone, a quit's countdown,
+  // a typed address) would find itself by that name, and the next game would load over it
+  if (window.name === GAME_TAB) window.name = '';
   let openedGame = false;
+  let heldTab = null;   // opened at the play password's click, for the game it lets start
   const openTab = () => {
+    const held = heldTab;
+    heldTab = null;
+    if (held && !held.closed) return held;
     try {
       return window.open('', GAME_TAB);
     } catch (e) {
       return null;
     }
   };
+  // A click (or key) is being handled: a tab may open now
+  const clicked = () => !!(navigator.userActivation && navigator.userActivation.isActive);
   const showGame = (tab, url) => {
     if (!tab || tab.closed) {
       location.href = url;
@@ -120,13 +126,13 @@
     const tab = openTab();
     try {
       const j = await post('start', { game: $('game').value, skill: $('skill').value, map: $('startMap').value,
-        kit: laterLevel() && kit.checked ? '1' : '0', name: $('name').value.trim() });
+        loadout: loadout.checked ? '1' : '0', name: $('name').value.trim() });
       showGame(tab, playPage(j.game, j.gamedir));
       btn.disabled = false;
     } catch (e) {
       dropTab(tab);
       btn.disabled = false;
-      if (e.needPassword) askPlayPassword(startGame);
+      if (e.needPassword) askPlayPassword(startGame, true);
       else $('spErr').textContent = e.message;
     }
   };
@@ -180,7 +186,7 @@
     } catch (e) {
       dropTab(tab);
       btn.disabled = false;
-      if (e.needPassword) askPlayPassword(() => host(serverOnly));
+      if (e.needPassword) askPlayPassword(() => host(serverOnly), !serverOnly);
       else $('mpErr').textContent = e.message;
     }
   };
@@ -243,7 +249,7 @@
     } catch (e) {
       dropTab(tab);
       if (btn) btn.disabled = false;
-      if (e.needPassword) askPlayPassword(() => join(id, btn, here));
+      if (e.needPassword) askPlayPassword(() => join(id, btn), true);
       else $('joinErr').textContent = e.message;
     }
   };
@@ -273,7 +279,9 @@
       const b = row.querySelector('.join-btn');
       // Start Server Only brings its host here too (hosted=1): they choose whether to join
       if (b && !b.disabled && !new URLSearchParams(location.search).has('hosted')) {
-        askName('Join Match', 'Join', () => { dropLink(); join(linked, b, true); }, true, dropLink);
+        // The dialog's Join is a click: the game's tab opens. A signed-in player joins at once,
+        // without one, so here
+        askName('Join Match', 'Join', () => { dropLink(); join(linked, b, !clicked()); }, true, dropLink);
       } else {
         dropLink();
       }
@@ -284,11 +292,13 @@
   }
 
   // The play password (when the admin requires one): entering it sets a play pass cookie, then
-  // the start goes ahead
+  // the start goes ahead. game: the start opens a game, so its tab opens at this click, not after
+  // the password is checked (a tab opened then may be a blocked pop-up)
   const dialog = $('playDialog'), pw = $('playPw'), msg = $('playMsg');
-  let retry = null;
-  const askPlayPassword = (again) => {
+  let retry = null, retryGame = false;
+  const askPlayPassword = (again, game) => {
     retry = again;
+    retryGame = !!game;
     msg.textContent = '';
     pw.value = '';
     dialog.classList.add('visible');
@@ -297,13 +307,19 @@
   const closePlayPassword = () => dialog.classList.remove('visible');
   const submitPlayPassword = async () => {
     msg.textContent = '';
+    const tab = retryGame ? openTab() : null;
     try {
       await post('auth', { password: pw.value });
       closePlayPassword();
+      heldTab = tab;
       if (retry) retry();
     } catch (e) {
+      dropTab(tab);
       msg.textContent = e.message;
       pw.select();
+    } finally {
+      if (heldTab) dropTab(heldTab);   // not taken: no game started
+      heldTab = null;
     }
   };
   $('playOk').addEventListener('click', submitPlayPassword);
@@ -408,7 +424,7 @@
       showGame(tab, playPage(j.game, j.gamedir));
     } catch (e) {
       dropTab(tab);
-      if (e.needPassword) askPlayPassword(() => loadSave(gamedir, slot, btn, err));
+      if (e.needPassword) askPlayPassword(() => loadSave(gamedir, slot, btn, err), true);
       else err.textContent = e.message;
     } finally {
       if (btn) btn.disabled = false;

@@ -122,8 +122,9 @@ public final class GameServer implements AutoCloseable {
          */
         public Path userdir;
         /**
-         * Single-player on a later level: all weapons, full ammo and body armor, given once when
-         * the player first spawns (a level started on its own begins with the blaster only)
+         * Single-player: the full loadout (health, all weapons, full ammo and body armor) as the
+         * new game's level begins, and again when the player loads that level's autosave after
+         * dying there (a level started on its own begins with the blaster only)
          */
         public boolean kit;
         /**
@@ -400,10 +401,11 @@ public final class GameServer implements AutoCloseable {
                 if (mode == Mode.SINGLE) {
                     int state = engine.serverClientState();
                     pauseWhileAway(state);
-                    if (options.kit && !kitGiven && state == 3) {
+                    if (options.kit && kitDue(engine, state)) {
                         // As the player would type them (engine's hl_player); the game allows give
                         // in single-player. Not "give all": that hands out every key and powerup too
                         kitGiven = true;
+                        commands.add("hl_player give health");
                         commands.add("hl_player give weapons");
                         commands.add("hl_player give ammo");
                         commands.add("hl_player give armor");
@@ -511,6 +513,51 @@ public final class GameServer implements AutoCloseable {
             paused = away;
             commands.add(away ? "paused 1" : "paused 0");
         }
+    }
+
+    /** The full loadout's level is still the player's: not left for another */
+    private boolean kitLevel = true;
+    /** A load of the autosave seen ({@link Quake2Engine#serverLoads}), and the player out of the
+     *  game since: the loadout follows when they're back in */
+    private boolean kitAfterLoad, kitLoadLeft;
+    private int loadsSeen;
+
+    /**
+     * Single-player: whether the full loadout ({@link Options#kit}) is due, given the player's
+     * state (3: in the game). Once as the new game's level begins; again when the player loads
+     * that level's autosave (save0, offered by the Load menu after dying), which brings it back
+     * with the blaster alone. Not for other saves, which hold what the player had, and not once the
+     * player has moved on from that level.
+     */
+    private boolean kitDue(Quake2Engine engine, int state) {
+        if (!kitGiven) {
+            return state == 3;
+        }
+        if (!kitLevel) {
+            return false;
+        }
+        if (!currentMap.isEmpty() && !currentMap.equals(options.map)) {
+            kitLevel = false;   // moved on: from here the game carries the inventory on itself
+            return false;
+        }
+        int loads = engine.serverLoads();
+        if (loads != loadsSeen) {
+            loadsSeen = loads;
+            kitAfterLoad = (loads & 1) == 1;
+            kitLoadLeft = false;
+        }
+        if (!kitAfterLoad) {
+            return false;
+        }
+        if (state != 3) {
+            kitLoadLeft = true;   // the load has taken the player out; due once they're back
+            return false;
+        }
+        if (!kitLoadLeft) {
+            return false;         // asked for, not run yet
+        }
+        kitAfterLoad = false;
+        return engine.serverMap().equals(options.map);
     }
 
     /**

@@ -34,7 +34,7 @@ Statuses: **Done**, **In progress**, **Next**, **Planned**, **Idea**, **On hold*
 | [M5 — Gateway operation](#m5--gateway-operation) | The boring-but-necessary admin bits | Done (2026-11-29) |
 | [M6 — Multiplayer](#m6--multiplayer) | Deathmatch, co-op and CTF between browsers | Done (2026-11-29) |
 | [M7 — Release 1.0.0](#m7--release-100) | Signed, tested, documented, out the door | Done (2026-11-30) |
-| [M8 — Release 1.1.0](#m8--release-110) | Usage numbers and a connection log for the admin | In progress: the owner's play test |
+| [M8 — Release 1.1.0](#m8--release-110) | Usage numbers and a connection log for the admin, and a full loadout for single player | In progress: the owner's play test |
 
 ---
 
@@ -130,13 +130,15 @@ The "make it actually shippable" milestone, which, as usual, took longer than th
 
 ## M8 — Release 1.1.0
 
-The first update. Mostly for the admin, who can now see whether anyone actually plays.
+The first update. Mostly for the admin, who can now see whether anyone actually plays. Plus a
+full loadout for single player, for those who do.
 
 | Deliverable | Status | Notes |
 |---|---|---|
 | Metrics page and connection log | Done | Usage over time (counts only, two years in about a megabyte) and who connected when, kept 30 days or Off. See [Deployment](deployment.md#metrics-and-the-connection-log) |
 | Build every module at once | Done | `-Target all` builds the 8.3 and 2027 modules in one go, asking for the signing password once ([Build and package the module](building.md#build-and-package-the-module)) |
 | Behind a reverse proxy | Done | Pages and games work behind nginx with the usual Host settings when the proxy is trusted; tested behind a real nginx ([Deployment](deployment.md#reverse-proxies)) |
+| Full loadout option | Done | "Start with Full Health, Armor and Weapons" on the Single Player card, off by default, for any level: every weapon, full ammo, body armor and 100 health as the level begins, and again after dying there. Replaces the later-level kit that was on by default |
 | Version tests | Done | The unsigned 1.1.0 build passes the smoke test on all five Ignition versions, 8.3.0 to 2027.2.0-beta2 |
 | Signed modules and the release | In progress | Unsigned 1.1.0 builds made; the owner's play test, signing and release remain |
 
@@ -179,3 +181,4 @@ The calls that shaped the project, newest last.
 | 2026-11-29 | Players anonymous by default, or signed in with a name and password. Signed-in saves kept 7 days after the last game by default, or forever |
 | 2026-12-02 | A Metrics page for the admin only, on by default, counts only, with fixed retention (48 hours by the minute, 30 days by the quarter hour, 2 years by the day) in a private store, not the Tag Historian. The play page sends its frame rate over the game's WebSocket |
 | 2026-12-02 | A connection log for the admin only: on by default with a notice on the start page, kept 30 days (7, 30, 90, 365 or Off), with trusted proxies for `X-Forwarded-For`, which the password lockouts then use too |
+| 2026-12-02 | A full loadout option for single player in 1.1.0, off by default on every level, given again after dying on that level (its autosave), never on another loaded save |
