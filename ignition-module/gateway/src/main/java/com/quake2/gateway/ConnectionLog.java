@@ -63,7 +63,8 @@ import java.util.regex.Pattern;
  * the gateway's days): a line when a connection opens, another with its end. Days older than the
  * setting (7, 30 by default, 90 or 365) are deleted; Off records nothing more and keeps what's
  * there; Delete All Now empties the folder. Nothing here goes into the metrics or the gateway's
- * log. {@code X-Forwarded-For} is believed only from the trusted proxies the admin lists.
+ * log. {@code X-Forwarded-For} and {@code X-Forwarded-Host} (for the same-origin check) are
+ * believed only from the trusted proxies the admin lists.
  * <p>
  * Bounded, since the start page needs no password and a script can invent a new browser with
  * every request: at most {@value #DAY_ROWS} connections a day, and {@value #ADDRESS_VISITS} start
@@ -230,19 +231,67 @@ final class ConnectionLog implements AutoCloseable {
     }
 
     Where where(HttpServletRequest req) {
-        return where(req.getRemoteAddr(), forwardedFor(req), req.getHeader("User-Agent"));
+        return where(req.getRemoteAddr(), joined(req, "X-Forwarded-For"), req.getHeader("User-Agent"));
     }
 
     /** The client's address, as {@link #where} reads it (the password lockouts count by it). */
     String address(HttpServletRequest req) {
-        return where(req.getRemoteAddr(), forwardedFor(req), null).addr;
+        return where(req.getRemoteAddr(), joined(req, "X-Forwarded-For"), null).addr;
     }
 
-    /** Every X-Forwarded-For line joined: a proxy may add a line of its own rather than append to the client's. */
-    private static String forwardedFor(HttpServletRequest req) {
-        java.util.Enumeration<String> e = req.getHeaders("X-Forwarded-For");
+    /**
+     * Where the browser addressed this gateway, for the same-origin check: the Host header, and
+     * from a trusted proxy (which may rewrite Host) also the X-Forwarded-Host it set (the last
+     * one, the nearest proxy's). True if the page's origin (its host and port) is one of them.
+     * A trusted proxy may also drop the port (nginx's {@code $host}, in Host or X-Forwarded-Host):
+     * then the origin's host alone is compared. Nobody else's X-Forwarded-Host is believed.
+     */
+    boolean sameHost(HttpServletRequest req, String authority) {
+        if (authority == null || authority.isEmpty()) {
+            return false;
+        }
+        String host = req.getHeader("Host");
+        if (host != null && host.equalsIgnoreCase(authority)) {
+            return true;
+        }
+        if (!trusted(req.getRemoteAddr())) {
+            return false;
+        }
+        String fwd = joined(req, "X-Forwarded-Host");
+        if (fwd != null) {
+            String[] hops = fwd.split(",");
+            String h = hops[hops.length - 1].trim();
+            if (h.equalsIgnoreCase(authority) || sameWithoutPort(h, authority)) {
+                return true;
+            }
+        }
+        return host != null && sameWithoutPort(host.trim(), authority);
+    }
+
+    /** A host without a port ("example.com", "[::1]") is the origin's host, whatever its port. */
+    private static boolean sameWithoutPort(String h, String authority) {
+        String bare = hostOnly(authority);
+        return !h.isEmpty() && h.equals(hostOnly(h)) && !bare.equals(authority) && h.equalsIgnoreCase(bare);
+    }
+
+    /** An authority's host, without its port: "example.com:8088" is "example.com", "[::1]:80" is "[::1]". */
+    private static String hostOnly(String authority) {
+        if (authority.startsWith("[")) {
+            int end = authority.indexOf(']');
+            return end < 0 ? authority : authority.substring(0, end + 1);
+        }
+        int colon = authority.lastIndexOf(':');
+        return colon < 0 ? authority : authority.substring(0, colon);
+    }
+
+    /**
+     * Every line of a header joined with commas, as one list: a proxy may add a line of its own
+     * rather than append to the client's (perhaps forged) one, and the list is read from the right.
+     */
+    private static String joined(HttpServletRequest req, String header) {
+        java.util.Enumeration<String> e = req.getHeaders(header);
         if (e == null) {
-            return null;
+            return req.getHeader(header);
         }
         StringBuilder sb = new StringBuilder();
         while (e.hasMoreElements() && sb.length() < 4096) {

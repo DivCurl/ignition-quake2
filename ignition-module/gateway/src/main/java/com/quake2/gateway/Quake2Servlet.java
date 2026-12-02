@@ -881,23 +881,24 @@ public class Quake2Servlet extends HttpServlet {
         return id.toString();
     }
 
-    /** A POST from this gateway's own pages: its Origin (when sent) is this host. */
+    /**
+     * A POST from this gateway's own pages: its Origin (when sent) is where the browser addressed
+     * this gateway (the Host header, or behind a trusted proxy its X-Forwarded-Host or a Host
+     * without the port: ConnectionLog.sameHost).
+     */
     static boolean isSameOrigin(HttpServletRequest req) {
         String origin = req.getHeader("Origin");
         if (origin == null || origin.isEmpty()) {
             return true;
         }
         try {
-            java.net.URI o = java.net.URI.create(origin);
-            String host = req.getHeader("Host");
-            // Behind a reverse proxy that rewrites Host, the host the browser used is in
-            // X-Forwarded-Host (a page on another site can't set that header on its requests)
-            String forwarded = req.getHeader("X-Forwarded-Host");
-            if (forwarded != null && forwarded.contains(",")) {
-                forwarded = forwarded.substring(0, forwarded.indexOf(',')).trim();
+            String authority = java.net.URI.create(origin).getRawAuthority();
+            Quake2Module m = GatewayHook.getModule();
+            if (m != null) {
+                return m.connections().sameHost(req, authority);
             }
-            String authority = o.getRawAuthority();
-            return authority != null && (authority.equalsIgnoreCase(host) || authority.equalsIgnoreCase(forwarded));
+            String host = req.getHeader("Host");
+            return authority != null && authority.equalsIgnoreCase(host);
         } catch (IllegalArgumentException e) {
             return false;
         }

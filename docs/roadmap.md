@@ -136,6 +136,7 @@ The first update. Mostly for the admin, who can now see whether anyone actually 
 |---|---|---|
 | Metrics page and connection log | Done | Usage over time (counts only, two years in about a megabyte) and who connected when, kept 30 days or Off. See [Deployment](deployment.md#metrics-and-the-connection-log) |
 | Build every module at once | Done | `-Target all` builds the 8.3 and 2027 modules in one go, asking for the signing password once ([Build and package the module](building.md#build-and-package-the-module)) |
+| Behind a reverse proxy | Done | Pages and games work behind nginx with the usual Host settings when the proxy is trusted; tested behind a real nginx ([Deployment](deployment.md#reverse-proxies)) |
 | Version tests | Done | The unsigned 1.1.0 build passes the smoke test on all five Ignition versions, 8.3.0 to 2027.2.0-beta2 |
 | Signed modules and the release | In progress | Unsigned 1.1.0 builds made; the owner's play test, signing and release remain |
 
