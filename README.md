@@ -125,6 +125,10 @@ PowerShell versions.
 
 The OpenGL renderer needs WebGL 2; without it, you get the software renderer.
 
+**Windows HDR displays:** with HDR on, Windows shows browser content with brighter dark tones, so
+the game looks washed out. Turn HDR off while playing (Win+Alt+B), or install a
+[profile](https://github.com/ledoge/win11hdr-srgb-to-gamma2.2-icm) that keeps the usual gamma 2.2 for SDR content.
+
 ### GPUs
 
 | GPU | Status | Notes |
