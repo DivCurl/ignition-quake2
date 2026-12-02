@@ -73,6 +73,7 @@ import java.util.regex.Pattern;
  *                           saves.json?session=ID (its saves, for this browser's own game),
  *                           probe?bytes=N (the browser check's speed test), POST metrics
  *   health                  the module's state, the games and the transfer metrics, as JSON
+ *   metrics, connections    the admin's Metrics and Connections pages, their data and settings (MetricsRoutes)
  * </pre>
  *
  * Ignition includes the servlet name in getPathInfo(), so paths arrive as "/quake2/...".
@@ -133,12 +134,24 @@ public class Quake2Servlet extends HttpServlet {
             serveBranding(m, path.substring("branding/".length()), resp);
             return;
         }
+        if (MetricsRoutes.handlesGet(path)) {   // the admin's Metrics and Connections pages
+            MetricsRoutes.get(m, path, req, resp);
+            return;
+        }
         switch (path) {
-            case "":
-                html(resp, Pages.start(m, browserId(req, resp), m != null && isAdmin(m, req),
-                        m != null ? signedIn(m, req) : null));
+            case "": {
+                String browser = browserId(req, resp);
+                Players.Info me = m != null ? signedIn(m, req) : null;
+                if (m != null) {   // a visit in the connection log (while it records)
+                    m.connections().visit(browser, m.connections().where(req), me == null ? null : me.name);
+                }
+                html(resp, Pages.start(m, browser, m != null && isAdmin(m, req), me));
                 return;
+            }
             case "admin/state":
+                if (m != null) {
+                    m.connections().seen(browserId(req, null));   // the start page's own request: its visit goes on
+                }
                 adminState(m, req, resp);
                 return;
             case "join": {   // a shared link: the start page joins the match (with the Player bar's settings)
@@ -183,6 +196,11 @@ public class Quake2Servlet extends HttpServlet {
         }
         if (m == null) {
             json(resp, 503, "{\"error\":\"The Quake II module is not running\"}");
+            return;
+        }
+        m.connections().seen(browserId(req, null));   // the start page's actions: its visit goes on
+        if (MetricsRoutes.handlesPost(path)) {   // Admin Settings' connection log
+            MetricsRoutes.post(m, path, req, resp);
             return;
         }
         if (path.startsWith("admin/")) {
@@ -448,6 +466,15 @@ public class Quake2Servlet extends HttpServlet {
         return null;
     }
 
+    /**
+     * The client's address, which the password lockouts count by: behind a trusted proxy (Admin
+     * Settings, Connection Log) the address it forwards, so one player's wrong guesses don't lock
+     * out everyone behind the proxy.
+     */
+    static String clientAddr(Quake2Module m, HttpServletRequest req) {
+        return m.connections().address(req);
+    }
+
     static boolean isAdmin(Quake2Module m, HttpServletRequest req) {
         return m.access().isAdmin(cookie(req, ADMIN_COOKIE));
     }
@@ -508,11 +535,11 @@ public class Quake2Servlet extends HttpServlet {
             return;
         }
         AccessControl ac = m.access();
-        String addr = "player:" + req.getRemoteAddr();   // counted apart from the play and admin passwords
+        String addr = "player:" + clientAddr(m, req);   // counted apart from the play and admin passwords
         // New players: five every 5 minutes from an address, so a script can't fill the folder.
         // Refusals that don't depend on the password come before it's checked: answered after,
         // they would tell a right guess from a wrong one without counting it
-        String newAddr = "newplayer:" + req.getRemoteAddr();
+        String newAddr = "newplayer:" + clientAddr(m, req);
         boolean create = "1".equals(req.getParameter("create"));
         if (create && m.playerStorageFull()) {
             error(resp, 507, "The gateway's storage for players is full: ask the admin to make room.");
@@ -588,7 +615,7 @@ public class Quake2Servlet extends HttpServlet {
             ok(resp, null);
             return;
         }
-        String addr = "play:" + req.getRemoteAddr();   // counted apart from the admin's attempts
+        String addr = "play:" + clientAddr(m, req);   // counted apart from the admin's attempts
         if (!ac.beginAttempt(addr)) {
             error(resp, 429, TOO_MANY);
             return;
@@ -633,7 +660,7 @@ public class Quake2Servlet extends HttpServlet {
     private static void adminPost(Quake2Module m, String action, HttpServletRequest req, HttpServletResponse resp)
             throws IOException {
         AccessControl ac = m.access();
-        String addr = "admin:" + req.getRemoteAddr();
+        String addr = "admin:" + clientAddr(m, req);
         switch (action) {
             case "setup": {
                 if (!ac.beginAttempt(addr)) {

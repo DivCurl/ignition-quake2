@@ -70,6 +70,8 @@ flowchart LR
 | `Quake2Servlet`, `Pages` | gateway | Pages, the browser client and its data, health JSON |
 | `Quake2WebSocketServlet` | gateway | One socket per play page, linked to its game |
 | `Players` | gateway | Signed-in players' folders, the Saves card's list, the hourly saves sweep |
+| `History`, `UsageSource` | gateway | The Metrics page's history: a reading every 10 seconds (pages linked to games, the games' CPU and stalls, the play pages' frame rates), a row a minute, rolled up into quarter hours and days |
+| `ConnectionLog`, `MetricsRoutes` | gateway | The admin's connection log (a file a day), and the Metrics and Connections pages (`static/metrics.js`, `static/connections.js`) |
 | `GameServers` | gateway | The games: cap, idle timeout, an engine per game folder compiled once |
 | `GameServer` | gateway | One dedicated server engine on its own thread; its players' links |
 | `Quake2Engine` | gateway | One Chicory instance of `quake2.wasm` (`quake2-GAME.wasm` for a mission pack), with WASI |
@@ -124,6 +126,16 @@ WebSocket, and each browser keeps its address for the match's life.
 Saves belong to the server. The client forwards `save` and `load` (client patch 09), and the server
 writes them to the game's folder on the gateway: the signed-in player's, or an anonymous game's own
 (engine patch 04). The page writes the saves' names where the client's menus look.
+
+**Metrics and connections.** For the admin's two pages. `History` keeps usage over time in
+`user-lib/quake2/metrics/history/`: counts only, read every 10 seconds from what the module already
+knows (`UsageSource`: the pages linked to each game, its map, CPU and stall counter), plus each play
+page's frames per second, sent over its WebSocket while it shows a level. Peaks stay peaks and the
+frame rate histograms are merged as minutes roll up into quarter hours and days, so a year's median
+is a real median. `ConnectionLog` writes a line when a page's WebSocket opens and another when it
+closes (or when a start page visit goes quiet), a file a day, with running totals and limits per
+day and per address. It shares nothing with the history. The pages draw their charts as plain SVG,
+no library.
 
 **Host interface.** The Java side (`Quake2Engine`) drives the engine through exports from
 `engine/`. The main ones:

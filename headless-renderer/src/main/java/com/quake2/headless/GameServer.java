@@ -694,6 +694,11 @@ public final class GameServer implements AutoCloseable {
         }
     }
 
+    /** The name a browser joined a match with, or null. */
+    public String joinedName(String browser) {
+        return browser == null ? null : names.get(browser);
+    }
+
     /** The names of a match's players with a page connected. */
     public synchronized List<String> playerNames() {
         List<String> out = new ArrayList<>();
@@ -873,6 +878,11 @@ public final class GameServer implements AutoCloseable {
     /** Percent of one core, over the last sample ({@link #sample}). */
     public double cpuPercent() {
         return cpuPercent;
+    }
+
+    /** Waits over a server frame (100 ms) between two passes of the game's loop, since it started. */
+    public long stalls() {
+        return stalls.get();
     }
 
     public long memoryBytes() {

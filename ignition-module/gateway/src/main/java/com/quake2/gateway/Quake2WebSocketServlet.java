@@ -46,7 +46,9 @@ import java.util.regex.Pattern;
  * one Quake II packet, both ways (client/q2ws.js and net_websocket.c in the browser). The page joins
  * its game, started from the start page; only the browser that started it may (its cookie). Text
  * messages "ping:T" are answered "pong:T", for the play page's round trip; "diag:on" says the page
- * has the Player bar's Diagnostics on, so the game logs its stalls.
+ * has the Player bar's Diagnostics on, so the game logs its stalls; "fps:N,N,..." are the page's
+ * frame rates, a second each, while it shows a level (for the Metrics page's history). Each page in
+ * a game is a session in the Metrics page's history and a connection in the admin's log.
  */
 public class Quake2WebSocketServlet extends JettyWebSocketServlet {
 
@@ -90,9 +92,15 @@ public class Quake2WebSocketServlet extends JettyWebSocketServlet {
             String id = http.getParameter("session");
             String renderer = http.getParameter("renderer");
             Quake2Module mod = GatewayHook.getModule();
-            return new Handler(id != null && SESSION.matcher(id).matches() ? id : null,
+            Handler h = new Handler(id != null && SESSION.matcher(id).matches() ? id : null,
                     "soft".equals(renderer) ? "soft" : "gles3", Quake2Servlet.browserId(http, null),
                     mod != null && Quake2Servlet.playAllowed(mod, http));
+            if (mod != null) {   // for the connection log: where from, and who (a sign-in's name)
+                h.where = mod.connections().where(http);
+                Players.Info me = Quake2Servlet.signedIn(mod, http);
+                h.signedName = me == null ? null : me.name;
+            }
+            return h;
         });
     }
 
@@ -105,7 +113,11 @@ public class Quake2WebSocketServlet extends JettyWebSocketServlet {
         /** Packets handed to Jetty and not yet sent */
         private final AtomicInteger unsent = new AtomicInteger();
         private volatile boolean behind;
-        private volatile long lastPong;
+        private volatile long lastPong, lastFps;
+        /** Where the page connected from and its sign-in name; its session and connection (null: none) */
+        volatile ConnectionLog.Where where;
+        volatile String signedName;
+        private volatile String session, logged;
 
         private void fellBehind(Session s) {
             if (!behind) {
@@ -147,6 +159,28 @@ public class Quake2WebSocketServlet extends JettyWebSocketServlet {
                     return;
                 }
                 logger.debug("Quake II: a page joined game {} as {} ({})", g.id(), link.address(), renderer);
+                record(m, g);
+            }
+        }
+
+        /** The page is in the game: a session for the Metrics page, a connection in the admin's log. */
+        private void record(Quake2Module m, GameServer g) {
+            String key = (browser != null ? browser : "page-" + System.identityHashCode(this)) + ":" + g.id();
+            m.usage().linked(key);
+            session = key;
+            if (where != null) {
+                boolean single = g.mode() == GameServer.Mode.SINGLE;
+                // Single player: the player the game is for (signed in), else Anonymous. A match:
+                // the sign-in name, or the name typed to join it
+                String name = single ? g.player() : signedName != null ? signedName : g.joinedName(browser);
+                boolean signed = single ? g.player() != null : signedName != null;
+                String mode = single ? g.game() : g.game().equals("ctf") ? "ctf"
+                        : g.mode() == GameServer.Mode.COOP ? "coop" : "deathmatch";
+                String map = g.map().isEmpty() ? g.startMap() : g.map();
+                logged = m.connections().opened(browser, name, signed, g.id(), single ? "single" : "match", mode, map, where);
+            }
+            if (link == null) {   // closed meanwhile
+                unlink();
             }
         }
 
@@ -196,6 +230,25 @@ public class Quake2WebSocketServlet extends JettyWebSocketServlet {
                     return;
                 }
                 s.sendText("pong:" + message.substring(5), Callback.from(unsent::decrementAndGet, x -> unsent.decrementAndGet()));
+            } else if (message != null && message.startsWith("fps:") && message.length() <= 80) {
+                // The page's frame rates, a second each, about every 5 s while it shows a level
+                long now = System.nanoTime();
+                Quake2Module m = GatewayHook.getModule();
+                if (link == null || m == null || now - lastFps < 3_000_000_000L) {
+                    return;
+                }
+                lastFps = now;
+                String[] parts = message.substring(4).split(",", 11);
+                for (int i = 0; i < Math.min(10, parts.length); i++) {
+                    try {
+                        int f = Integer.parseInt(parts[i].trim());
+                        if (f > 0 && f <= 1000) {
+                            m.history().fps(f);
+                        }
+                    } catch (NumberFormatException e) {
+                        // not a number: skipped
+                    }
+                }
             } else if ("diag:on".equals(message)) {
                 // The Player bar's Diagnostics: the game logs its stalls while this page is linked
                 GameServer.Link l = link;
@@ -232,6 +285,18 @@ public class Quake2WebSocketServlet extends JettyWebSocketServlet {
             link = null;
             if (l != null) {
                 l.close();
+            }
+            String s = session, c = logged;
+            session = null;
+            logged = null;
+            Quake2Module m = GatewayHook.getModule();
+            if (m != null) {
+                if (s != null) {
+                    m.usage().unlinked(s);
+                }
+                if (c != null) {
+                    m.connections().closed(c);
+                }
             }
         }
     }

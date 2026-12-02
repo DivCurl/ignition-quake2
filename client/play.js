@@ -558,6 +558,24 @@
       Module.ccall('q2_cmd', null, ['string'], ['s_mixahead 0.06']);
     };
 
+    // The frame rate for the gateway's Metrics page: each second's frames while a level shows (not
+    // loading, not hidden), sent over the game's WebSocket five seconds at a time ("fps:N,N,...")
+    var fpsSent = [], fpsFrames = -1, fpsAt = 0;
+    var sampleFps = function () {
+      var now = performance.now();
+      var f = Module._q2_frame_count ? Module._q2_frame_count() : -1;
+      if (f >= 0 && fpsFrames >= 0 && playing() && now - fpsAt > 500) {
+        fpsSent.push(Math.round((f - fpsFrames) * 1000 / (now - fpsAt)));   // per second, if the timer ran late
+      }
+      fpsFrames = f >= 0 && playing() ? f : -1;
+      fpsAt = now;
+      var ws = Module.q2ws;
+      if (fpsSent.length >= 5) {
+        if (ws && ws.readyState === 1) ws.send('fps:' + fpsSent.join(','));
+        fpsSent = [];
+      }
+    };
+
     // Status: renderer, size, frame rate, round trip; the map in the left part
     var lastFrames = -1;
     setInterval(function () {
@@ -566,6 +584,7 @@
       $('quicksave').disabled = !Module.q2running;
       showHint();
       watchConnection();
+      sampleFps();
       if (Module._q2_frame_count) {
         var f = Module._q2_frame_count();
         tune(f);

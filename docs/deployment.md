@@ -12,6 +12,7 @@ test it in Docker. Building it yourself is in [Building](building.md).
 - [Key URLs](#key-urls)
 - [Access](#access)
 - [Reverse proxies](#reverse-proxies)
+- [Metrics and the connection log](#metrics-and-the-connection-log)
 - [Resource Requirements](#resource-requirements)
 - [Testing in Docker](#testing-in-docker)
 
@@ -176,7 +177,9 @@ All under `<ignition-install>/`.
 | `user-lib/quake2/baseq2/` | The game data: paks, `players/`, `music/`, `video/`. Only ever read |
 | `user-lib/quake2/xatrix/`, `rogue/`, `ctf/` | Optional mission packs and CTF: `pak0.pak` and `video/` |
 | `user-lib/quake2/packs/` | Made by the module: the game data repacked for browsers. Rebuilt when the game data changes |
-| `user-lib/quake2/metrics/` | `metrics.jsonl` and `metrics.jsonl.1`, 16 MB each |
+| `user-lib/quake2/metrics/` | `metrics.jsonl` and `metrics.jsonl.1`, 16 MB each; `history/`, the Metrics page's history (4 MB at most) |
+| `user-lib/quake2/connections/` | The connection log, a file a day (see [below](#metrics-and-the-connection-log)) |
+| `user-lib/quake2/connection-log.properties` | The connection log's settings |
 | `user-lib/quake2/games/` | Anonymous games, a folder each, deleted when the game ends (leftovers at module start) |
 | `user-lib/quake2/branding/` | Optional: up to three logos (PNG, JPEG or SVG) under the start page header, first three by name. None included; `deploy-assets` copies `assets/branding/` there |
 | `user-lib/quake2-players/` | A folder per signed-in player (see below) |
@@ -215,6 +218,8 @@ password is on, 30 days) and `q2admin` (the admin login, 12 hours).
 | `/system/quake2/join?match=ID` | Shared match link |
 | `/system/quake2/?settings=1` | Start page with Admin Settings open |
 | `/system/quake2/admin/state` | JSON: master password set, admin or not, play password on (and the settings, for the admin) |
+| `/system/quake2/metrics` | The Metrics page (admin only); its data at `metrics/history?range=24h` (or `7d`, `30d`, `1y`) |
+| `/system/quake2/connections` | The connection log (admin only); `connections/csv` for the CSV |
 
 ---
 
@@ -270,8 +275,65 @@ It works behind nginx, IIS or a load balancer, on another host name or over HTTP
 | Send `X-Forwarded-Proto: https` when it ends TLS | The module's cookies are then marked `Secure` |
 
 The lockouts go by address, and behind a proxy everyone has the proxy's address. So one person
-guessing locks everyone out for 5 minutes. Play passwords, admin passwords and sign-ins are counted
-separately, and an admin who reaches the gateway directly isn't affected.
+guessing locks everyone out for 5 minutes. List the proxy under **Trusted Proxies** (Admin
+Settings, Connection Log) and the lockouts go by the address it forwards instead. Play passwords,
+admin passwords and sign-ins are counted separately, and an admin who reaches the gateway directly
+isn't affected.
+
+---
+
+## Metrics and the connection log
+
+Two admin-only pages. Both need the Admin Settings login; anyone else gets a 403 and the login
+dialog, and their data won't load from another site's page. While you're logged in, the start
+page's stats bar has a [Metrics] link, and Admin Settings links to both.
+
+**Metrics** (`/system/quake2/metrics`) shows usage over time: players and games at once (single
+player and matches), the players' frame rates, stalls on the game servers, what the gateway process
+and the game servers cost in CPU, heap and garbage collection, maps played and session lengths, for
+the last 24 hours, 7 days, 30 days or year. It's on by default and has no settings.
+
+| What | Details |
+|---|---|
+| Where | `user-lib/quake2/metrics/history/`: `minutes.jsonl`, `quarters.jsonl`, `days.jsonl` and `today.json` |
+| Kept | 48 hours by the minute, 30 days by the quarter hour, 2 years by the day. About 1 MB for two full years (measured on two years of made-up readings, not a real gateway), never more than 4 MB (past it, the oldest rows go first) |
+| What's in it | Counts only: how many players and games, frame rate histograms, CPU, heap, stalls, each map's games and minutes, session lengths in buckets. No names, no addresses, no per-player rows |
+| Frame rates | Each play page sends its frames per second over the game's WebSocket while it shows a level, five seconds at a time. Only a page linked to a game counts |
+
+A player is a play page linked to a game; a game counts once someone has played in it, when it
+ends, once on each map it went through. A session is one page in one game, start to finish (a
+reload within a minute is the same session).
+
+**The connection log** (`/system/quake2/connections`) lists each game (a play page's connection to a
+single-player game or a match, open to close) and each start page visit without a game, newest
+first: the time and duration, the name (the sign-in name, or the one typed to join a match;
+"Anonymous" otherwise), the address, the browser and OS (shortened from the User-Agent, "Chrome 142
+· Windows"), the game and its first and last map. Filters by name, address and date (the last 7
+days at first), and [Download CSV] with the same filters.
+
+| Setting (Admin Settings, Connection Log) | Default | What it does |
+|---|---|---|
+| Keep Connections | 30 days | 7, 30, 90 or 365 days: older days are deleted (checked every 15 seconds). **Off** records nothing new and keeps what's there; the start page's notice goes away |
+| [Delete All Now] | | Deletes every recorded connection at once (a second click within 4 seconds confirms) |
+| Trusted Proxies | None | Reverse proxies in front of the gateway, by address or range (`10.20.0.5, 10.30.0.0/16`). Only from these is `X-Forwarded-For` believed (every line of it, read from the right past any other trusted proxy); the row then says "via proxy", and the password lockouts count by the forwarded address. Anyone else's header is ignored, since anyone can send one. Addresses only, never names |
+
+The files are JSON lines, one a day, in `user-lib/quake2/connections/` (`2026-12-02.jsonl`, the
+gateway's days), a line when a connection opens and another when it ends. A start page visit counts
+as connected until 5 minutes pass without a request from that browser; a play page that reconnects
+within a minute stays one connection. Nothing from the log goes into the metrics or the gateway's
+log.
+
+The start page needs no password, so the log has limits a script can't push past: 10,000
+connections a day, 500 start page visits a day from one address, and 256 MB for the folder (the
+oldest days go first). What's over isn't recorded; Admin Settings and the Connections page say how
+many weren't.
+
+**This is personal data.** Addresses with names and times identify people in many jurisdictions
+(the GDPR and similar laws), and a workplace's log of who played when is the admin's to justify,
+keep no longer than needed, and disclose. The module says so on the start page's footer while it
+records ("This gateway records connections (address, time, name) for its admin."), but whether that
+notice is enough where you are is your call. Turn it Off in Admin Settings, or delete the folder,
+if you don't need it.
 
 ---
 

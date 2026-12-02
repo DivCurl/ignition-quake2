@@ -132,6 +132,7 @@ The "make it actually shippable" milestone, which, as usual, took longer than th
 
 | Item | Status | Notes |
 |---|---|---|
+| Metrics page and connection log | Done | For the admin: usage over time (counts only, two years in about a megabyte) and who connected when, kept 30 days or Off. See [Deployment](deployment.md#metrics-and-the-connection-log) |
 | **Live plant data in the game** | Idea | The one I actually want to build next. Swap base1's wall monitors for live Perspective charts, tag values and alarm lists, and let a real alarm strobe the base's lights red. Your morning shift will never be the same |
 | Spectators and control-room screens | Idea | Quake II's own spectator mode, at a few KB/s per screen |
 | Streaming GL to the browser | Idea | The road not taken in M1. The browser would need no game data |
@@ -163,3 +164,5 @@ The calls that shaped the project, newest last.
 | 2026-11-29 | The version test plays a real game in headless Chrome; the load test uses headless engines as players, so a hundred players don't need a hundred browsers |
 | 2026-11-29 | One dedicated server per match, every player's own browser client joining it |
 | 2026-11-29 | Players anonymous by default, or signed in with a name and password. Signed-in saves kept 7 days after the last game by default, or forever |
+| 2026-12-02 | A Metrics page for the admin only, on by default, counts only, with fixed retention (48 hours by the minute, 30 days by the quarter hour, 2 years by the day) in a private store, not the Tag Historian. The play page sends its frame rate over the game's WebSocket |
+| 2026-12-02 | A connection log for the admin only: on by default with a notice on the start page, kept 30 days (7, 30, 90, 365 or Off), with trusted proxies for `X-Forwarded-For`, which the password lockouts then use too |

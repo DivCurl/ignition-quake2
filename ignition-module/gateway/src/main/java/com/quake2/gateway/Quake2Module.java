@@ -51,12 +51,15 @@ import java.util.Map;
  *   packs/                the built packs and manifest (DataBuilder)
  *   games/                the folders of anonymous players' games, deleted as each ends
  *   metrics/metrics.jsonl the transfer metrics log (DataMetrics)
+ *   metrics/history/      usage over time for the Metrics page, counts only (History)
+ *   connections/          the admin's connection log, a file a day (ConnectionLog)
  *   branding/             optional logos under the start page header (up to 3)
  * user-lib/quake2-players/
  *   ID/                   each signed-in player's folder (Players): player.properties, saves
  *                         (baseq2/save/), the running unit's levels
  * user-lib/quake2-settings.properties   the master password (a salted hash), the play password,
  *                       the keys for play passes and players' ids, the admin's settings (AccessControl)
+ * user-lib/quake2/connection-log.properties   the connection log's settings (ConnectionLog)
  * </pre>
  */
 public final class Quake2Module {
@@ -73,6 +76,10 @@ public final class Quake2Module {
     private final DataMetrics metrics;
     private final AccessControl access;
     private final Players players;
+    /** The Metrics page's readings, its history (metrics/history/), and the connection log */
+    private final UsageSource usage;
+    private final History history;
+    private final ConnectionLog connections;
     private final Thread preparer;
     /** The players' hourly sweep: saves past the admin's days are deleted */
     private final java.util.concurrent.ScheduledExecutorService sweeper =
@@ -96,6 +103,14 @@ public final class Quake2Module {
         this.access = new AccessControl(dir.toPath().resolveSibling("quake2-settings.properties").toFile());
         this.players = new Players(dir.toPath().resolveSibling("quake2-players"), access.playerKey());
         sweeper.scheduleWithFixedDelay(this::sweepPlayers, 1, 60, java.util.concurrent.TimeUnit.MINUTES);
+        this.usage = new UsageSource(this);
+        this.history = new History(new File(dir, "metrics/history"), usage, this::mapTitle);
+        this.connections = new ConnectionLog(new File(dir, "connections"), new File(dir, "connection-log.properties"));
+        connections.maps(id -> {
+            GameServers g = games;
+            GameServer s = g == null || id == null ? null : g.find(id);
+            return s == null || s.ended() ? null : s.map();
+        });
         preparer = new Thread(this::prepare, "Quake2-Prepare");
         preparer.setDaemon(true);
         preparer.start();
@@ -241,6 +256,21 @@ public final class Quake2Module {
         return players;
     }
 
+    /** The Metrics page's readings: pages linked to games. */
+    UsageSource usage() {
+        return usage;
+    }
+
+    /** Usage over time, for the Metrics page. */
+    History history() {
+        return history;
+    }
+
+    /** The admin's connection log. */
+    ConnectionLog connections() {
+        return connections;
+    }
+
     /**
      * Deletes the saves of signed-in players who haven't played for the admin's days (their
      * folders stay); a player whose game is running is playing now.
@@ -316,6 +346,17 @@ public final class Quake2Module {
     /** A map's title ("The Edge"), or "". */
     String mapTitle(String game, String map) {
         return gameInfo().getProperty(game + ".title." + map, "");
+    }
+
+    /** A map's title in whichever game has it, or "" (the Metrics page's maps carry no game). */
+    String mapTitle(String map) {
+        for (String g : GAME_TITLES.keySet()) {
+            String t = mapTitle(g, map);
+            if (!t.isEmpty()) {
+                return t;
+            }
+        }
+        return "";
     }
 
     /** The game cap: the admin's setting. */
@@ -460,6 +501,8 @@ public final class Quake2Module {
         if (g != null) {
             g.close();
         }
+        history.close();       // a last reading: the games just ended count
+        connections.close();   // what's open ends now
     }
 
     /** The engines' and the game manager's output, a line at a time, into the gateway log. */

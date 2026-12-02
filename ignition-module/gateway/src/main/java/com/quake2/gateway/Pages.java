@@ -76,6 +76,7 @@ final class Pages {
             + ".footer-note { color: #808080; font-size: 11px; letter-spacing: 1px; }\n"
             + ".footer-note a { color: #9a9a9a; }\n"
             + ".footer-note a:hover { color: #ddd; }\n"
+            + ".footer-notice { color: #6e6e6e; font-size: 11px; margin-top: 6px; }\n"
             + ".btn-row { display: flex; gap: 12px; }\n"
             + ".btn-row .btn { flex: 1; }\n"
             + ".btn-alt { background: #1a1a1a; color: #ddd; border-color: #555; }\n"
@@ -220,22 +221,7 @@ final class Pages {
           .append("</div></div>")
           .append("<div class=\"dialog\" id=\"adminDialog\"><div class=\"dialog-box\" id=\"adminBox\"></div></div>")
           .append("<div class=\"page\">")
-          .append("<div class=\"header\"><div class=\"header-row\">")
-          .append("<img class=\"header-logo\" src=\"/system/quake2/static/quake2-emblem.jpg\" alt=\"Quake II\">")
-          .append("<div class=\"header-text\"><div class=\"header-title\">Ignition Quake II</div>")
-          .append("<div class=\"header-desc\">Perspective Gateway Module</div>")
-          .append("<div class=\"header-credit\">by <a href=\"https://github.com/DivCurl\" target=\"_blank\" rel=\"noopener\">DivCurl</a></div>")
-          .append("</div></div>");
-        List<String> logos = m != null ? m.brandingFiles() : List.of();
-        if (!logos.isEmpty()) {
-            sb.append("<div class=\"branding-row\">");
-            for (String f : logos) {
-                sb.append("<img class=\"branding-logo\" src=\"/system/quake2/branding/").append(esc(urlPart(f)))
-                  .append("\" alt=\"\" onerror=\"this.style.display='none'\">");
-            }
-            sb.append("</div>");
-        }
-        sb.append("</div>");
+          .append(header(m));
 
         if (m == null) {
             sb.append("<div class=\"warn\" style=\"margin-top:20px\">The Quake II module is not running. Check the gateway log.</div>");
@@ -259,6 +245,7 @@ final class Pages {
           .append(ready ? "<span class=\"ok\">Ready</span>" : esc(capitalize(status))).append("</span>")
           .append("<span class=\"stat-links\">")
           .append("<a class=\"stat-link\" href=\"/system/quake2/controls\" target=\"_blank\" rel=\"noopener\">[Controls Help]</a>")
+          .append(admin ? "<a class=\"stat-link\" href=\"/system/quake2/metrics\">[Metrics]</a>" : "")
           .append("<a class=\"stat-link\" href=\"#\" id=\"adminLink\">[Admin Settings]</a>")
           .append("<a class=\"stat-link\" href=\"/system/quake2\">[Refresh]</a>")
           .append("</span></div>");
@@ -517,15 +504,50 @@ final class Pages {
           .append(String.format(Locale.ROOT, " &middot; Game data served %.1f MB", m.metrics().bytesServed() / 1048576.0))
           .append("</div><div class=\"error\" id=\"endErr\"></div></div>");
 
-        sb.append("<div class=\"footer\"><div class=\"footer-note\">IGNITION QUAKE II &nbsp;&middot;&nbsp; GNU GPL v3 &nbsp;&middot;&nbsp; ")
-          .append("<a href=\"https://github.com/DivCurl/ignition-quake2\" target=\"_blank\" rel=\"noopener\">github.com/DivCurl/ignition-quake2</a>")
-          .append(" &nbsp;&middot;&nbsp; <a href=\"/system/quake2/licenses\" target=\"_blank\" rel=\"noopener\">Licenses</a></div></div>");
+        sb.append(footer(m));
         if (!ready) {   // reloads until ready, but not while a dialog is open
             sb.append("<script>setInterval(() => { if (!document.querySelector('.dialog.visible')) location.reload(); }, 5000);</script>");
         }
         sb.append("<script src=\"/system/quake2/static/start.js\"></script>")
           .append("<script src=\"/system/quake2/static/admin.js\"></script>");
         return sb.append("</div></body></html>").toString();
+    }
+
+    /** A page's head in the start page's style (with more CSS of its own), and the body's start. */
+    static String head(String title, String css) {
+        return "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\">"
+                + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+                + "<title>" + esc(title) + "</title><style>" + STYLE + DIALOG_STYLE + css + "</style></head><body>";
+    }
+
+    /** The header: emblem, title, the module, its author, and the gateway's own logos under it. */
+    static String header(Quake2Module m) {
+        StringBuilder sb = new StringBuilder("<div class=\"header\"><div class=\"header-row\">")
+          .append("<img class=\"header-logo\" src=\"/system/quake2/static/quake2-emblem.jpg\" alt=\"Quake II\">")
+          .append("<div class=\"header-text\"><div class=\"header-title\">Ignition Quake II</div>")
+          .append("<div class=\"header-desc\">Perspective Gateway Module</div>")
+          .append("<div class=\"header-credit\">by <a href=\"https://github.com/DivCurl\" target=\"_blank\" rel=\"noopener\">DivCurl</a></div>")
+          .append("</div></div>");
+        List<String> logos = m != null ? m.brandingFiles() : List.of();
+        if (!logos.isEmpty()) {
+            sb.append("<div class=\"branding-row\">");
+            for (String f : logos) {
+                sb.append("<img class=\"branding-logo\" src=\"/system/quake2/branding/").append(esc(urlPart(f)))
+                  .append("\" alt=\"\" onerror=\"this.style.display='none'\">");
+            }
+            sb.append("</div>");
+        }
+        return sb.append("</div>").toString();
+    }
+
+    /** The footer, with the connection log's notice while it records (Admin Settings). */
+    static String footer(Quake2Module m) {
+        return "<div class=\"footer\"><div class=\"footer-note\">IGNITION QUAKE II &nbsp;&middot;&nbsp; GNU GPL v3 &nbsp;&middot;&nbsp; "
+                + "<a href=\"https://github.com/DivCurl/ignition-quake2\" target=\"_blank\" rel=\"noopener\">github.com/DivCurl/ignition-quake2</a>"
+                + " &nbsp;&middot;&nbsp; <a href=\"/system/quake2/licenses\" target=\"_blank\" rel=\"noopener\">Licenses</a></div>"
+                + (m != null && m.connections().recording()
+                        ? "<div class=\"footer-notice\">This gateway records connections (address, time, name) for its admin.</div>" : "")
+                + "</div>";
     }
 
     /** {title, note or null, then key/action pairs}. Keys: " / " and " + " separate key caps. */

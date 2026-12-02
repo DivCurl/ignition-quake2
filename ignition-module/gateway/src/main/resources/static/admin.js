@@ -3,8 +3,9 @@
 //
 // The start page's Admin Settings, as ignition-quake's: first-visit setup of the master password
 // (with the setup code from the gateway log), login, and the settings dialog (play password, game
-// limits, master password). Talks to /system/quake2/admin/*. Ending games is start.js's (the End
-// buttons; the admin's reach every game).
+// limits, the connection log, master password). Talks to /system/quake2/admin/* and
+// /system/quake2/connections/*. Ending games is start.js's (the End buttons; the admin's reach every
+// game). On the Metrics and Connections pages (window.q2AdminReturn), a login goes back to the page.
 (function () {
   'use strict';
 
@@ -113,7 +114,11 @@
     if ($('aPw').value !== $('aPw2').value) { say('aMsg', 'The passwords do not match.'); return; }
     say('aMsg', 'Saving...', true);
     post('setup', { code: $('aCode').value, password: $('aPw').value })
-      .then(function (j) { changed = true; return loadState().then(function () { openSettings(j.warning); }); })
+      .then(function (j) {
+        changed = true;
+        if (window.q2AdminReturn) { location.reload(); return; }   // an admin-only page: back to it
+        return loadState().then(function () { openSettings(j.warning); });
+      })
       .catch(function (e) { say('aMsg', e.message); });
   }
 
@@ -136,7 +141,11 @@
   function submitLogin() {
     say('aMsg', 'Checking...', true);
     post('login', { password: $('aLogin').value })
-      .then(function () { changed = true; return loadState().then(function () { openSettings(); }); })
+      .then(function () {
+        changed = true;
+        if (window.q2AdminReturn) { location.reload(); return; }   // an admin-only page: back to it
+        return loadState().then(function () { openSettings(); });
+      })
       .catch(function (e) { say('aMsg', e.message); $('aLogin').select(); });
   }
 
@@ -186,6 +195,18 @@
           + "Anonymous players' saves go when their game ends.")
       ]),
 
+      // Metrics, and the connection log (its two settings are saved with the others)
+      el('div', { 'class': 'd-section', style: 'display:flex;align-items:baseline' }, [
+        document.createTextNode('Metrics'),
+        el('a', { href: '/system/quake2/metrics', style: 'margin-left:auto;font-size:11px;font-weight:normal;letter-spacing:1px', text: '[Open Metrics]' })
+      ]),
+      el('div', { 'class': 'd-hint', text: 'Usage over time: players and games, frame rates, what the games cost the gateway, maps played. Counts only, no names or addresses.' }),
+      el('div', { 'class': 'd-section', style: 'display:flex;align-items:baseline' }, [
+        document.createTextNode('Connection Log'),
+        el('a', { href: '/system/quake2/connections', style: 'margin-left:auto;font-size:11px;font-weight:normal;letter-spacing:1px', text: '[Open Connections]' })
+      ]),
+      el('div', { id: 'sConn', 'class': 'd-hint', text: 'Loading...' }),
+
       msg('sMsg'),
       el('div', { 'class': 'd-actions' }, [
         el('button', { 'class': 'btn', text: 'Save Changes', onclick: save })
@@ -202,19 +223,93 @@
       ])
     ]));
     if (warning) say('sMsg', warning);
+    loadConnections();
+  }
+
+  // The connection log's settings: how long to keep it (or Off), and the trusted proxies
+  var connLoaded = false;
+  function loadConnections() {
+    connLoaded = false;
+    fetch('/system/quake2/connections/state', { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('Unavailable (' + r.status + ')');
+      return r.json();
+    }).then(function (c) {
+      var area = $('sConn');
+      if (!area) return;
+      area.innerHTML = '';
+      area.className = '';
+      var keep = el('select', { id: 'cKeep' });
+      [[7, '7 days'], [30, '30 days'], [90, '90 days'], [365, '365 days'], [0, 'Off']].forEach(function (o) {
+        var opt = el('option', { value: String(o[0]), text: o[1] });
+        if (o[0] === c.keepDays) opt.selected = true;
+        keep.appendChild(opt);
+      });
+      var kb = c.bytes < 1024 * 1024 ? Math.max(c.bytes ? 1 : 0, Math.round(c.bytes / 1024)) + ' KB' : (c.bytes / 1048576).toFixed(1) + ' MB';
+      var b = function (x) { return el('b', { text: x }); };
+      var t = function (x) { return document.createTextNode(x); };
+      var del = el('button', { 'class': 'd-small-btn', type: 'button', text: 'Delete All Now' });
+      var armed = 0;
+      del.addEventListener('click', function () {
+        if (Date.now() - armed > 4000) { armed = Date.now(); del.textContent = 'Click Again to Delete'; return; }
+        armed = 0;
+        del.disabled = true;
+        post('../connections/delete').then(function () {
+          del.textContent = 'Deleted';
+          say('sMsg', 'The connection log is empty.', true);
+        }).catch(function (e) { del.disabled = false; del.textContent = 'Delete All Now'; say('sMsg', e.message); });
+      });
+      setTimeout(function tick() {
+        if (armed && Date.now() - armed > 4000) { armed = 0; del.textContent = 'Delete All Now'; }
+        if (document.body.contains(del)) setTimeout(tick, 500);
+      }, 500);
+      area.appendChild(el('div', { 'class': 'fields' }, [
+        field('Keep Connections', keep),
+        el('div', { 'class': 'd-field' }, [el('label', { text: ' ' }), el('div', { 'class': 'd-hint', style: 'margin-top:2px', text: '7, 30, 90 or 365 days, or Off. Older days are deleted.' })])
+      ]));
+      area.appendChild(el('div', { 'class': 'd-hint', style: 'margin-top:-4px' }, [
+        t('Each visit and game: address, time, name, browser. '),
+        b(c.count.toLocaleString('en-US') + (c.count === 1 ? ' connection, ' : ' connections, ') + kb),
+        t(' in user-lib/quake2/connections/. Off records nothing more (what\'s there stays) and drops the start page\'s notice.'),
+        c.refused ? t(' ' + c.refused.toLocaleString('en-US') + ' not recorded since the gateway started: over the limits (10,000 a day, 500 start page visits a day from one address).') : null
+      ]));
+      area.appendChild(el('div', { style: 'margin:8px 0 14px' }, [del]));
+      var px = input('cProxies', 'text', { placeholder: 'None' });
+      px.value = c.proxies || '';
+      area.appendChild(field('Trusted Proxies', px));
+      area.appendChild(el('div', { 'class': 'd-hint', style: 'margin-top:-6px' }, [
+        t('Reverse proxies in front of the gateway, by address or range (10.20.0.0/24). Their X-Forwarded-For is believed, '
+          + 'for the log and the password lockouts; anyone else\'s is ignored, as anyone can send it. This browser: '),
+        b(c.you || 'unknown'), t(c.via ? ', via proxy ' + c.via + '.' : ', direct.')
+      ]));
+      connLoaded = true;
+    }).catch(function (e) {
+      var area = $('sConn');
+      if (area) area.textContent = e.message;
+    });
+  }
+
+  // Saved first (its proxies are the likelier to be refused), then the rest
+  function saveConnections() {
+    if (!connLoaded || !$('cKeep')) return Promise.resolve({});
+    return post('../connections/settings', { keepDays: $('cKeep').value, proxies: $('cProxies').value.trim() });
   }
 
   function save() {
     var required = $('sReq').checked;
     say('sMsg', 'Saving...', true);
-    post('settings', {
-      playRequired: required, playPassword: $('sPlayPw').value.trim(),
-      maxGames: $('sMax').value, idleMinutes: $('sIdle').value, playerStorageMB: $('sStore').value,
-      savesKeptDays: $('sForever').checked ? '0' : $('sKept').value
+    var connWarning = null;
+    saveConnections().then(function (c) {
+      connWarning = c.warning || null;
+      return post('settings', {
+        playRequired: required, playPassword: $('sPlayPw').value.trim(),
+        maxGames: $('sMax').value, idleMinutes: $('sIdle').value, playerStorageMB: $('sStore').value,
+        savesKeptDays: $('sForever').checked ? '0' : $('sKept').value
+      });
     }).then(function (j) {
       changed = true;
       return loadState().then(function () {
-        say('sMsg', j.warning || (required ? 'Saved. Players now need the play password.' : 'Saved. No password is needed to play.'), !j.warning);
+        var w = j.warning || connWarning;
+        say('sMsg', w || (required ? 'Saved. Players now need the play password.' : 'Saved. No password is needed to play.'), !w);
       });
     }).catch(function (e) { say('sMsg', e.message); });
   }
