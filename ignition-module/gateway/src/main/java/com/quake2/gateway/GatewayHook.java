@@ -37,7 +37,7 @@ public class GatewayHook extends AbstractGatewayModuleHook {
     static final String MODULE_ID = "com.quake2.perspective";
 
     /** Fallback when the gateway's module list can't be read. Keep in step with module.xml. */
-    private static final String MODULE_VERSION = "1.0.0";
+    private static final String MODULE_VERSION = "1.1.0";
 
     private GatewayContext gatewayContext;
     private static volatile GatewayContext staticContext;

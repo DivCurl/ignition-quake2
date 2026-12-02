@@ -66,8 +66,9 @@ Provided as-is. Please read the [Disclaimer](#disclaimer) before installing.
 
 ## Roadmap
 
-Everything up to multiplayer is done, and 1.0.0 is the release. Live plant data inside the game is
-next on my list. Details in [docs/roadmap.md](docs/roadmap.md).
+Everything up to multiplayer is done and came out as 1.0.0. 1.1.0 adds a Metrics page and a
+connection log for the admin. Live plant data inside the game is next on my list. Details in
+[docs/roadmap.md](docs/roadmap.md).
 
 ---
 
@@ -102,7 +103,7 @@ PowerShell versions.
 
 | Gateway | Status | Notes |
 |---|---|---|
-| Ignition 8.3.0 (Docker, Java 17) | Tested | 1.0.0 signed: smoke test, base1 played |
+| Ignition 8.3.0 (Docker, Java 17) | Tested | 1.1.0: smoke test, base1 played |
 | Ignition 8.3.1 (Docker, Java 17) | Tested | Also played and load-tested |
 | Ignition 8.3.10 (Docker, Java 17) | Tested | Smoke test |
 | Ignition 8.3.11-rc1 (Docker, Java 17) | Tested | Smoke test |

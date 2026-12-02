@@ -91,7 +91,7 @@ compile time so it doesn't clash with the engine's, and the renderer's copy of `
 compiled `static`. Code shared by all three (`shared.c`, `flash.c`, `rand.c`, `md4.c`) is compiled
 once.
 
-Maven then builds `headless-renderer` into `target/headless-renderer-1.0.0.jar`, with
+Maven then builds `headless-renderer` into `target/headless-renderer-1.1.0.jar`, with
 `quake2.wasm` and `quake2-GAME.wasm` at the jar root and Chicory in `target/lib/`.
 
 ---

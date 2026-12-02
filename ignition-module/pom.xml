@@ -7,7 +7,7 @@
 
     <groupId>com.quake2.perspective</groupId>
     <artifactId>quake2-perspective-parent</artifactId>
-    <version>1.0.0</version>
+    <version>1.1.0</version>
     <packaging>pom</packaging>
 
     <name>Quake II Perspective Module</name>

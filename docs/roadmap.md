@@ -16,6 +16,7 @@ Statuses: **Done**, **In progress**, **Next**, **Planned**, **Idea**, **On hold*
 - [M5 — Gateway operation](#m5--gateway-operation)
 - [M6 — Multiplayer](#m6--multiplayer)
 - [M7 — Release 1.0.0](#m7--release-100)
+- [M8 — Release 1.1.0](#m8--release-110)
 - [Later](#later)
 - [Decisions](#decisions)
 
@@ -33,6 +34,7 @@ Statuses: **Done**, **In progress**, **Next**, **Planned**, **Idea**, **On hold*
 | [M5 — Gateway operation](#m5--gateway-operation) | The boring-but-necessary admin bits | Done (2026-11-29) |
 | [M6 — Multiplayer](#m6--multiplayer) | Deathmatch, co-op and CTF between browsers | Done (2026-11-29) |
 | [M7 — Release 1.0.0](#m7--release-100) | Signed, tested, documented, out the door | Done (2026-11-30) |
+| [M8 — Release 1.1.0](#m8--release-110) | Usage numbers and a connection log for the admin | In progress: the owner's play test |
 
 ---
 
@@ -126,13 +128,23 @@ The "make it actually shippable" milestone, which, as usual, took longer than th
 | Signed modules, release script, install guide | Done | 1.0.0 signed for 8.3 and 2027, version-tested, packaged with a setup zip and the complete source |
 | Docs, diagrams, screenshots | Done | Mermaid diagrams in [Architecture](architecture.md), and stills of the start page and a few staged fights |
 
+## M8 — Release 1.1.0
+
+The first update. Mostly for the admin, who can now see whether anyone actually plays.
+
+| Deliverable | Status | Notes |
+|---|---|---|
+| Metrics page and connection log | Done | Usage over time (counts only, two years in about a megabyte) and who connected when, kept 30 days or Off. See [Deployment](deployment.md#metrics-and-the-connection-log) |
+| Build every module at once | Done | `-Target all` builds the 8.3 and 2027 modules in one go, asking for the signing password once ([Build and package the module](building.md#build-and-package-the-module)) |
+| Version tests | Done | The unsigned 1.1.0 build passes the smoke test on all five Ignition versions, 8.3.0 to 2027.2.0-beta2 |
+| Signed modules and the release | In progress | Unsigned 1.1.0 builds made; the owner's play test, signing and release remain |
+
 ---
 
 ## Later
 
 | Item | Status | Notes |
 |---|---|---|
-| Metrics page and connection log | Done | For the admin: usage over time (counts only, two years in about a megabyte) and who connected when, kept 30 days or Off. See [Deployment](deployment.md#metrics-and-the-connection-log) |
 | **Live plant data in the game** | Idea | The one I actually want to build next. Swap base1's wall monitors for live Perspective charts, tag values and alarm lists, and let a real alarm strobe the base's lights red. Your morning shift will never be the same |
 | Spectators and control-room screens | Idea | Quake II's own spectator mode, at a few KB/s per screen |
 | Streaming GL to the browser | Idea | The road not taken in M1. The browser would need no game data |

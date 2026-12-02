@@ -6,7 +6,7 @@
         <description>Quake II's server running in the Ignition gateway, its client in the browser</description>
         <vendor>Mike Dillmann (DivCurl)</vendor>
         <vendorName>Mike Dillmann (DivCurl)</vendorName>
-        <version>1.0.0.2026113001</version>
+        <version>1.1.0.2026120201</version>
         <requiredIgnitionVersion>8.3.0</requiredIgnitionVersion>
 
         <requiredFrameworkVersion>8</requiredFrameworkVersion>
