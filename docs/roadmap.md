@@ -34,7 +34,7 @@ Statuses: **Done**, **In progress**, **Next**, **Planned**, **Idea**, **On hold*
 | [M5 — Gateway operation](#m5--gateway-operation) | The boring-but-necessary admin bits | Done (2026-11-29) |
 | [M6 — Multiplayer](#m6--multiplayer) | Deathmatch, co-op and CTF between browsers | Done (2026-11-29) |
 | [M7 — Release 1.0.0](#m7--release-100) | Signed, tested, documented, out the door | Done (2026-11-30) |
-| [M8 — Release 1.1.0](#m8--release-110) | Usage numbers and a connection log for the admin, and a full loadout for single player | In progress: the owner's play test |
+| [M8 — Release 1.1.0](#m8--release-110) | Usage numbers and a connection log for the admin, and a full loadout for single player | Done (2026-12-02) |
 
 ---
 
@@ -140,7 +140,7 @@ full loadout for single player, for those who do.
 | Behind a reverse proxy | Done | Pages and games work behind nginx with the usual Host settings when the proxy is trusted; tested behind a real nginx ([Deployment](deployment.md#reverse-proxies)) |
 | Full loadout option | Done | "Start with Full Health, Armor and Weapons" on the Single Player card, off by default, for any level: every weapon, full ammo, body armor and 100 health as the level begins, and again after dying there. Replaces the later-level kit that was on by default |
 | Version tests | Done | The unsigned 1.1.0 build passes the smoke test on all five Ignition versions, 8.3.0 to 2027.2.0-beta2 |
-| Signed modules and the release | In progress | Unsigned 1.1.0 builds made; the owner's play test, signing and release remain |
+| Signed modules and the release | Done | Played through, signed and out as `v1.1.0` |
 
 ---
 
