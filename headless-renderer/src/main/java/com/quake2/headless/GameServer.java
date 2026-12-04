@@ -84,6 +84,24 @@ public final class GameServer implements AutoCloseable {
     /** A browser gone this long has lost its slot to the server's timeout (a minute): its address may go to another */
     static final long ADDRESS_REUSE_MS = 120_000;
 
+    /**
+     * Takes the games' reports (engine/g_headless.c: the level, the players, the deaths since the
+     * last), each game's a few times a second on its own thread while a level runs. Must not wait.
+     */
+    public interface Reports {
+        void report(GameServer game, String text);
+    }
+
+    /** Who takes the reports; null (the default): none are made */
+    private static volatile Reports reports;
+    /** A game's report this often */
+    static final long REPORT_NANOS = 200_000_000L;
+
+    /** Sets who takes the games' reports (null: none are made). */
+    public static void reports(Reports r) {
+        reports = r;
+    }
+
     /** Where a game's packets for one browser go (its WebSocket). */
     public interface Sink {
         void send(byte[] packet);
@@ -103,6 +121,8 @@ public final class GameServer implements AutoCloseable {
         public int fragLimit = 20, timeLimit = 15;
         /** A match kept running when no one is in it (the admin's choice); else ended when idle */
         public boolean persistent;
+        /** A match with the game's cheats on ({@code cheats 1}: give, god and the like for its players) */
+        public boolean cheats;
         /** The browser that started a match: it (or the admin) may end it */
         public String host;
         /** The game: baseq2, or a mission pack's folder ("xatrix", "rogue"), run by its own engine */
@@ -256,6 +276,8 @@ public final class GameServer implements AutoCloseable {
     private volatile boolean rejoining, sawConnecting;
     /** The full equipment ({@link Options#kit}) has been given */
     private boolean kitGiven;
+    /** When the next report is due ({@link Reports}) */
+    private long nextReport;
     private long lastCpu, lastStatsTime = System.nanoTime();
     /** The longest wait between two passes of the game's loop since the last sample, and the
      *  waits over a server frame (100 ms) since the start: the gateway holding the game back */
@@ -306,6 +328,9 @@ public final class GameServer implements AutoCloseable {
             cfg.args.addAll(List.of("+set", "deathmatch", "1", "+set", "maxclients", slots,
                     "+set", "fraglimit", Integer.toString(Math.max(0, options.fragLimit)),
                     "+set", "timelimit", Integer.toString(Math.max(0, options.timeLimit))));
+        }
+        if (options.cheats && this.mode != Mode.SINGLE) {   // (single-player allows them already)
+            cfg.args.addAll(List.of("+set", "cheats", "1"));
         }
         cfg.args.addAll(extraArgs);
         cfg.args.addAll(options.load != null && this.mode == Mode.SINGLE ? List.of("+load", options.load)
@@ -410,6 +435,11 @@ public final class GameServer implements AutoCloseable {
                         commands.add("hl_player give ammo");
                         commands.add("hl_player give armor");
                     }
+                }
+                Reports r = reports;
+                if (r != null && !currentMap.isEmpty() && System.nanoTime() >= nextReport) {
+                    nextReport = System.nanoTime() + REPORT_NANOS;
+                    r.report(this, engine.serverReport());
                 }
                 lastWork = System.nanoTime() - t0;
                 cpuNanos.addAndGet(lastWork);

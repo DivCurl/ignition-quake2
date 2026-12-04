@@ -25,6 +25,7 @@ client/build/
 
 # Spike build output (browser client, screenshots; includes game data in its .data file)
 spike/*/build/
+spike/demo/runs/
 
 # Module signing — private keystore, chain, and the downloaded module-signer tool
 ignition-module/signing/*.p12
@@ -42,6 +43,7 @@ release/
 
 # Maven build artifacts
 **/target/
+**/target-demo/
 **/*.modl
 pom.xml.tag
 pom.xml.releaseBackup

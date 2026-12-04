@@ -1,0 +1,39 @@
+--- src/player/client.c
++++ src/player/client.c
+@@ -184,6 +184,8 @@
+ 	return false;
+ }
+ 
++void HL_Obituary(edict_t *self, edict_t *attacker);   /* the gateway's report (engine/g_headless.c) */
++
+ void
+ ClientObituary(edict_t *self, edict_t *inflictor /* unused */,
+ 	   	edict_t *attacker)
+@@ -192,6 +194,8 @@
+ 	char *message;
+ 	char *message2;
+ 	qboolean ff;
++
++	HL_Obituary(self, attacker);   /* the gateway's report */
+ 
+ 	if (!self || !inflictor)
+ 	{
+--- src/g_combat.c
++++ src/g_combat.c
+@@ -8,6 +8,8 @@
+ 
+ #include "header/local.h"
+ 
++void HL_MonsterKilled(edict_t *targ, edict_t *attacker);   /* the gateway's report (engine/g_headless.c) */
++
+ /*
+  * Returns true if the inflictor can directly damage the
+  * target. Used for explosions and melee attacks.
+@@ -115,6 +117,7 @@
+ 		if (!(targ->monsterinfo.aiflags & AI_GOOD_GUY))
+ 		{
+ 			level.killed_monsters++;
++			HL_MonsterKilled(targ, attacker);   /* the gateway's report */
+ 
+ 			if (coop->value && attacker->client)
+ 			{

@@ -138,6 +138,10 @@ public class Quake2Servlet extends HttpServlet {
             MetricsRoutes.get(m, path, req, resp);
             return;
         }
+        if (path.startsWith("demo/") && GatewayHook.extension() != null) {   // the demo build's routes
+            GatewayHook.extension().handle(path.substring(5), false, browserId(req, null), m != null && isAdmin(m, req), req, resp);
+            return;
+        }
         switch (path) {
             case "": {
                 String browser = browserId(req, resp);
@@ -196,6 +200,10 @@ public class Quake2Servlet extends HttpServlet {
         }
         if (m == null) {
             json(resp, 503, "{\"error\":\"The Quake II module is not running\"}");
+            return;
+        }
+        if (path.startsWith("demo/") && GatewayHook.extension() != null) {   // the demo build's routes
+            GatewayHook.extension().handle(path.substring(5), true, browserId(req, null), isAdmin(m, req), req, resp);
             return;
         }
         m.connections().seen(browserId(req, null));   // the start page's actions: its visit goes on
@@ -652,6 +660,14 @@ public class Quake2Servlet extends HttpServlet {
              .append(",\"savesKeptDays\":").append(st.savesKeptDays)
              .append(",\"playersMB\":").append((m.playerStorage()[0] + (1 << 19)) >> 20)
              .append(",\"players\":").append(m.playerStorage()[1]);
+            // Game events as tags (GameTags): saved with the other settings
+            GameTags t = m.reports() == null ? null : m.reports().tags();
+            j.append(",\"tags\":{\"available\":").append(t != null).append(",\"provider\":").append(Json.string(GameTags.PROVIDER))
+             .append(",\"enabled\":").append(t != null && t.enabled()).append(",\"names\":").append(t != null && t.names())
+             .append(",\"exists\":").append(t != null && t.providerExists()).append('}');
+            if (GatewayHook.extension() != null) {   // a demo build: its demo mode in Admin Settings
+                j.append(",\"demo\":true");
+            }
         }
         resp.setHeader("Cache-Control", "no-store");
         json(resp, 200, j.append('}').toString());
@@ -816,7 +832,13 @@ public class Quake2Servlet extends HttpServlet {
                         st.maxGames, st.idleMinutes, st.savesKeptDays == 0 ? "forever" : st.savesKeptDays + " days",
                         ac.isPlayRequired() ? "on" : "off");
                 m.sweepPlayers();   // a shorter time applies now
-                ok(resp, err != null ? err : perr);
+                // Game events as tags: when the page sends them (and the gateway has them)
+                GameTags tags = m.reports() == null ? null : m.reports().tags();
+                String terr = null;
+                if (tags != null && req.getParameter("tagsEnabled") != null) {
+                    terr = tags.update("true".equals(req.getParameter("tagsEnabled")), "true".equals(req.getParameter("tagNames")));
+                }
+                ok(resp, err != null ? err : perr != null ? perr : terr);
                 return;
             }
             case "generate":
@@ -984,8 +1006,15 @@ public class Quake2Servlet extends HttpServlet {
             raw = in.readAllBytes();
         }
         if (name.endsWith(".html")) {
-            raw = new String(raw, StandardCharsets.UTF_8).replaceFirst("<head>", "<head>" + PAGE_CONFIG)
-                    .getBytes(StandardCharsets.UTF_8);
+            String page = new String(raw, StandardCharsets.UTF_8).replaceFirst("<head>", "<head>" + PAGE_CONFIG);
+            Extension x = GatewayHook.extension();
+            if (x != null) {   // a build with an extension (the demo build): its script too
+                int end = page.lastIndexOf("</body>");
+                if (end >= 0) {
+                    page = page.substring(0, end) + x.playPageExtra() + page.substring(end);
+                }
+            }
+            raw = page.getBytes(StandardCharsets.UTF_8);
         }
         java.io.ByteArrayOutputStream z = new java.io.ByteArrayOutputStream(raw.length / 2);
         try (java.util.zip.GZIPOutputStream gz = new java.util.zip.GZIPOutputStream(z)) {

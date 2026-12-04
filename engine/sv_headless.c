@@ -44,6 +44,51 @@ int HL_ServerClientState(void)
 	return svs.clients[0].state;
 }
 
+/* A level is running and its game is loaded: the game's report may be taken (g_headless.c) */
+int HL_ServerInGame(void)
+{
+	return sv.state == ss_game && ge && svs.clients;
+}
+
+/* A player slot's state, as HL_ServerClientState's (3: in the game); -1 out of range */
+int HL_SlotState(int slot)
+{
+	if (!sv.state || !svs.clients || slot < 0 || slot >= maxclients->value)
+	{
+		return -1;
+	}
+
+	return svs.clients[slot].state;
+}
+
+/* A player slot's address on the game's own network ("10.0.1.2"), for the gateway to tell its pages apart */
+const char *HL_SlotAddress(int slot)
+{
+	static char buf[16];
+	const byte *ip;
+
+	if (HL_SlotState(slot) < 1)
+	{
+		return "0.0.0.0";
+	}
+
+	ip = svs.clients[slot].netchan.remote_address.ip;
+	Com_sprintf(buf, sizeof(buf), "%d.%d.%d.%d", ip[0], ip[1], ip[2], ip[3]);
+	return buf;
+}
+
+/* ign_say TEXT: a line in every player's chat area, as written (the gateway sends it already
+   cleaned: no quotes, separators or line breaks), with the chat's sound */
+static void HL_Say_f(void)
+{
+	if (sv.state != ss_game || Cmd_Argc() < 2)
+	{
+		return;
+	}
+
+	SV_BroadcastPrintf(PRINT_CHAT, "%s\n", Cmd_Args());
+}
+
 /* A save's name: letters, digits and _, as the menus' "save0" ... "save15"
    and "quick"; not "current" (the running unit's levels) */
 static qboolean HL_SaveName(const char *s)
@@ -195,6 +240,7 @@ void HL_ServerInit(void)
 {
 	Cmd_AddCommand("hl_save", HL_Save_f);
 	Cmd_AddCommand("hl_player", HL_Player_f);
+	Cmd_AddCommand("ign_say", HL_Say_f);
 	if (Cvar_VariableValue("dedicated"))
 	{
 		/* (an engine with a client of its own has the menu's command already) */

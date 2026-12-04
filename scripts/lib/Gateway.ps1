@@ -54,16 +54,20 @@ function Send-Json([string]$Url, [string]$Json) {
     catch { return $false }
 }
 
-# Newest built module, or $Modl if given; a -signed.modl when $Signed.
-function Find-Modl([string]$Modl, [bool]$Signed) {
+# Newest built module, or $Modl if given; a -signed.modl when $Signed; the showcase build's
+# (-showcase.modl) when $Demo, else a release (never an older build's -demo.modl).
+function Find-Modl([string]$Modl, [bool]$Signed, [bool]$Demo = $false) {
     if ($Modl) {
         if (-not (Test-Path -LiteralPath $Modl)) { Stop-WithError "not found: $Modl" }
         return (Resolve-Path -LiteralPath $Modl).Path
     }
     $files = Get-ChildItem -Path (Join-Path $script:RepoRoot 'ignition-module\build') -Filter 'quake2-perspective-v*.modl' -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -notmatch '-ign2027' -and (($_.Name -match '-signed\.modl$') -eq $Signed) } |
+        Where-Object { $_.Name -notmatch '-ign2027' -and (($_.Name -match '-signed\.modl$') -eq $Signed) -and (($_.Name -match '-showcase(-signed)?\.modl$') -eq $Demo) -and $_.Name -notmatch '-demo(-signed)?\.modl$' } |
         Sort-Object LastWriteTime -Descending
-    if (-not $files) { Stop-WithError 'no built module in ignition-module\build\ (see docs\building.md)' }
+    if (-not $files) {
+        if ($Demo) { Stop-WithError 'no showcase module in ignition-module\build\ (mvn -Pdemo clean package, then package-quake2-modl -Demo; see docs\building.md)' }
+        Stop-WithError 'no built module in ignition-module\build\ (see docs\building.md)'
+    }
     return $files[0].FullName
 }
 

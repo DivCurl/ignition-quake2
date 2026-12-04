@@ -155,7 +155,7 @@ public final class Quake2Engine implements AutoCloseable {
     private final WasiPreview1 wasi;
     private final Instance instance;
     private final Memory memory;
-    private final ExportFunction fnFrame, fnFramebuffer, fnWidth, fnHeight, fnClState, fnTimedemoFrames, fnSvMap, fnSvClientState;
+    private final ExportFunction fnFrame, fnFramebuffer, fnWidth, fnHeight, fnClState, fnTimedemoFrames, fnSvMap, fnSvClientState, fnSvReport;
     private final ExportFunction fnKey, fnChar, fnMouse, fnCmd, fnAlloc, fnFree;
 
     private final ExportFunction fnSvLoads;
@@ -218,6 +218,7 @@ public final class Quake2Engine implements AutoCloseable {
         fnTimedemoFrames = instance.export("q2_timedemo_frames");
         fnSvMap = instance.export("q2_sv_map");
         fnSvClientState = instance.export("q2_sv_client_state");
+        fnSvReport = instance.export("q2_sv_report");
         fnKey = instance.export("q2_key");
         fnChar = instance.export("q2_char");
         fnMouse = instance.export("q2_mouse");
@@ -257,6 +258,15 @@ public final class Quake2Engine implements AutoCloseable {
     /** The server's first player slot: -1 no server, 0 free, 1 zombie, 2 connected (loading), 3 in the game. */
     public int serverClientState() {
         return (int) fnSvClientState.apply()[0];
+    }
+
+    /**
+     * The server's game as text, for the gateway (engine/g_headless.c has the format): the level,
+     * the players, monsters near them, and the deaths since the last call, which this takes. "" while
+     * no level runs.
+     */
+    public String serverReport() {
+        return memory.readCString((int) fnSvReport.apply()[0]);
     }
 
     /** Frames counted so far by a running timedemo ({@code timedemo 1}), 0 otherwise. */

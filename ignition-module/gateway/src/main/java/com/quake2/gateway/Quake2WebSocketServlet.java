@@ -159,6 +159,14 @@ public class Quake2WebSocketServlet extends JettyWebSocketServlet {
                     return;
                 }
                 logger.debug("Quake II: a page joined game {} as {} ({})", g.id(), link.address(), renderer);
+                GameReports reports = m.reports();
+                if (reports != null) {   // whose name the game event tags may give this address (null: anonymous)
+                    reports.linked(g.id(), link.address(), signedName);
+                }
+                Extension x = GatewayHook.extension();
+                if (x != null && browser != null) {   // a build with an extension (the demo build's featured player)
+                    x.linked(g.id(), browser, link.address());
+                }
                 record(m, g);
             }
         }

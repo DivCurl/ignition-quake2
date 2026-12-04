@@ -207,6 +207,9 @@
       ]),
       el('div', { id: 'sConn', 'class': 'd-hint', text: 'Loading...' }),
 
+      tagsSection(s.tags),
+      s.demo ? demoSection() : null,
+
       msg('sMsg'),
       el('div', { 'class': 'd-actions' }, [
         el('button', { 'class': 'btn', text: 'Save Changes', onclick: save })
@@ -224,6 +227,47 @@
     ]));
     if (warning) say('sMsg', warning);
     loadConnections();
+  }
+
+  // Game events as tags: the matches' kills, deaths, levels and frag limits in a tag provider of the
+  // module's own, for a project's alarms and scripts. Off by default; saved with Save Changes.
+  function tagsSection(t) {
+    if (!t) return null;
+    var head = el('div', { 'class': 'd-section', text: 'Game Events as Tags' });
+    if (!t.available) {
+      return el('div', {}, [head, el('div', { 'class': 'd-hint', text: 'Not available on this gateway: see the gateway log.' })]);
+    }
+    var on = el('input', { type: 'checkbox', id: 'sTagsOn' });
+    on.checked = !!t.enabled;
+    var names = el('input', { type: 'checkbox', id: 'sTagNames' });
+    names.checked = !!t.names;
+    return el('div', { id: 'sTags' }, [head,
+      el('label', { 'class': 'check', style: 'margin: 0 0 6px 0' }, [on, document.createTextNode(' Publish match events as tags in [' + t.provider + ']')]),
+      el('div', { 'class': 'd-hint', text: "Kills, deaths, levels, frag limits and players in co-op and deathmatch matches, written at most once a second, for a project's own alarms, scripts and screens. "
+        + 'Game data, not plant data: keep any alarm on them at Diagnostic priority. '
+        + (t.exists ? 'Turned off, the tags stay with Bad quality, so what a project put on them is kept.' : 'While off, the gateway has no such tag provider.') }),
+      el('label', { 'class': 'check', style: 'margin: 10px 0 6px 0' }, [names, document.createTextNode(" Include signed-in players' names in event texts")]),
+      el('div', { 'class': 'd-hint', text: 'Off: events say "a player". On: anyone who can read the gateway\'s tags can see who played, and when. Anonymous players are never named.' })
+    ]);
+  }
+
+  // A demo build's demo mode (only a demo build has it): Auto, On or Off, saved at once
+  function demoSection() {
+    var sel = el('select', { id: 'sDemoMode' }, [
+      el('option', { value: 'auto', text: 'Auto' }),
+      el('option', { value: 'on', text: 'On' }), el('option', { value: 'off', text: 'Off' })]);
+    var hint = el('div', { 'class': 'd-hint', id: 'sDemoHint', text: 'Loading...' });
+    function show(j) {
+      sel.value = j.mode;
+      var why = j.reason ? ': ' + j.reason.replace(/\.$/, '') + '.' : '.';
+      hint.textContent = 'Demo mode is ' + (j.on ? 'on' : 'off') + why + ' Auto turns it on only on a gateway with nothing but the demo.';
+    }
+    fetch('/system/quake2/demo/mode', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.json(); }).then(show).catch(function () { hint.textContent = 'Unknown.'; });
+    sel.addEventListener('change', function () {
+      post('../demo/mode', { mode: sel.value }).then(show).catch(function (e) { hint.textContent = e.message; });
+    });
+    return el('div', {}, [el('div', { 'class': 'd-section', text: 'Demo Mode' }), field('Demo Mode', sel), hint]);
   }
 
   // The connection log's settings: how long to keep it (or Off), and the trusted proxies
@@ -304,7 +348,9 @@
       return post('settings', {
         playRequired: required, playPassword: $('sPlayPw').value.trim(),
         maxGames: $('sMax').value, idleMinutes: $('sIdle').value, playerStorageMB: $('sStore').value,
-        savesKeptDays: $('sForever').checked ? '0' : $('sKept').value
+        savesKeptDays: $('sForever').checked ? '0' : $('sKept').value,
+        tagsEnabled: $('sTagsOn') ? $('sTagsOn').checked : undefined,
+        tagNames: $('sTagNames') ? $('sTagNames').checked : undefined
       });
     }).then(function (j) {
       changed = true;

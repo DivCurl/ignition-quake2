@@ -1,0 +1,8 @@
+/* The demo's fans: a rotor turns while its fan runs, slower as it runs down, and stops where it is */
+@keyframes demoFanSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+.psc-fanSpin { transform-origin: 50% 50%; animation: demoFanSpin 0.5s linear infinite; }
+.psc-fanFast { animation-duration: 0.5s; }
+.psc-fanMid { animation-duration: 1.1s; }
+.psc-fanSlow { animation-duration: 2.4s; }
+.psc-fanStop { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .psc-fanSpin { animation: none; } }

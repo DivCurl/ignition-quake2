@@ -768,6 +768,25 @@ Q2_EXPORT("q2_sv_map") const char *q2_sv_map(void) { return HL_ServerMap(); }
 int HL_ServerClientState(void);	/* sv_headless.c */
 Q2_EXPORT("q2_sv_client_state") int q2_sv_client_state(void) { return HL_ServerClientState(); }
 
+/*
+ * The game's state as text for the gateway (g_headless.c, one per game): the
+ * level, the players, the monsters near them and the deaths since the last
+ * call, which it takes. "" while no level runs.
+ */
+int HL_ServerInGame(void);	/* sv_headless.c */
+int HL_GameReport(char *buf, int size);	/* g_headless.c */
+static char hl_report[16384];
+Q2_EXPORT("q2_sv_report")
+const char *q2_sv_report(void)
+{
+	hl_report[0] = 0;
+	if (HL_ServerInGame())
+	{
+		HL_GameReport(hl_report, sizeof(hl_report));
+	}
+	return hl_report;
+}
+
 /* Client state: 0 uninitialized, 1 disconnected, 2 connecting, 3 connected, 4 active */
 Q2_EXPORT("q2_cl_state") int q2_cl_state(void) { return cls.state; }
 

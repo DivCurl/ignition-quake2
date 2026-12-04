@@ -58,7 +58,8 @@ import java.util.regex.Pattern;
  *   hold KEY MS | down KEY | up KEY   a key (w a s d space ctrl left right up down)
  *   turn DEG MS                   turn DEG (left +) over MS, smoothly (cl_yawspeed for the time)
  *   sleep MS
- *   shot FILE [page]              screenshot of the canvas (or the whole page) to out dir
+ *   shot FILE [page|view]         screenshot of the canvas (or the whole page, or the viewport as it
+ *                                 is, without a relayout: Perspective) to out dir
  *   rec start | rec pause | rec resume | rec stop FILE   a recording on this page; paused parts
  *                                 are left out (a new game is a new page: one file a scene)
  *   mark, then count LABEL REGEX  the console lines matching since the mark, and the round trip
@@ -319,7 +320,7 @@ public class Showcase {
                 Thread.sleep(Long.parseLong(w[1]));
                 break;
             case "shot":
-                shot(out.resolve(w[1]), w.length > 2 && w[2].equals("page"));
+                shot(out.resolve(w[1]), w.length > 2 ? w[2] : "");
                 break;
             case "rec":
                 switch (w[1]) {
@@ -413,9 +414,11 @@ public class Showcase {
                 + "\",\"windowsVirtualKeyCode\":" + k[2] + ",\"nativeVirtualKeyCode\":" + k[2] + "}");
     }
 
-    static void shot(Path file, boolean page) throws Exception {
+    static void shot(Path file, String what) throws Exception {
         String clip = "";
-        if (!page) {
+        if (what.equals("view")) {
+            // the viewport as it is: no relayout (Perspective's breakpoint containers would rebuild their views)
+        } else if (!what.equals("page")) {
             String r = eval("(()=>{const r=document.getElementById('canvas').getBoundingClientRect();return [r.left,r.top,r.width,r.height].join(',')})()");
             String[] c = r.split(",");
             clip = ",\"clip\":{\"x\":" + c[0] + ",\"y\":" + c[1] + ",\"width\":" + c[2] + ",\"height\":" + c[3] + ",\"scale\":1}";

@@ -69,7 +69,8 @@ Provided as-is. Please read the [Disclaimer](#disclaimer) before installing.
 ## Roadmap
 
 Everything up to multiplayer is done and came out as 1.0.0. 1.1.0 adds a Metrics page and a
-connection log for the admin. Live plant data inside the game is next on my list. Details in
+connection log for the admin. Next up, game events as Ignition tags, and a demo build where the
+game runs a make-believe plant. Live plant data inside the game is next on my list. Details in
 [docs/roadmap.md](docs/roadmap.md).
 
 ---

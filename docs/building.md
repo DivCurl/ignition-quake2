@@ -11,6 +11,7 @@ Ignition module, package and sign it, make a release, and test and benchmark it.
 - [Build the browser client](#build-the-browser-client)
 - [Ignition SDK (one-time setup)](#ignition-sdk-one-time-setup)
 - [Build and package the module](#build-and-package-the-module)
+- [The demo build](#the-demo-build)
 - [Releases](#releases)
 - [Browser check](#browser-check)
 - [Games on the gateway](#games-on-the-gateway)
@@ -279,9 +280,10 @@ security settings; an unsigned one needs `-Dignition.allowunsignedmodules=true`.
 `--target 2027` writes a package for Ignition 2027.x, as in ignition-quake.
 
 `-Target all` / `--target all` writes both packages in one run and asks for the signing password
-just once. `-All` / `--all` builds everything the port makes, which for now is those same two.
-`-Demo` / `--demo` is there for a demo build, but this port has none yet, so it says so and stops.
-Each run ends with a short list of the files it wrote.
+just once. `-Demo` / `--demo` packages the demo build instead ([The demo build](#the-demo-build)),
+and `-All` / `--all` everything: both targets, release and demo. Each jar is checked first
+(`scripts/lib/check-jar-demo.py`): a release jar with any of the demo's code fails, as does a demo
+jar without it. Each run ends with a short list of the files it wrote.
 
 **In the gateway** (`ignition-module/gateway/`):
 
@@ -316,6 +318,47 @@ scripts/deploy-assets.sh quake2-test                # new game data
 The first start builds the browsers' packs inside the gateway before it opens for games (a few
 minutes on a small gateway); later starts find them current. Then open
 `http://localhost:18090/system/quake2`.
+
+---
+
+## The demo build
+
+The live-data demo ([Deployment](deployment.md#the-demo)) is a separate build, kept out of the
+release jar entirely:
+
+```bash
+cd ignition-module
+mvn clean package          # the release: gateway/target/gateway.jar
+mvn -Pdemo clean package   # the demo: gateway/target-demo/gateway.jar, with src/demo/ on top
+powershell -ExecutionPolicy Bypass -File package-quake2-modl.ps1 -Demo   # ...-showcase.modl
+python demo/make-project.py   # (from the repository root) the Perspective project, demo/project/GameDemo
+```
+
+The Maven profile `demo` adds `gateway/src/demo/java` and `src/demo/resources` and builds into
+`target-demo/`, so the two jars never mix. The release finds the demo by class name at start
+(`Extension`, `com.quake2.gateway.DemoExtension`) and has none.
+
+| Class | What it does |
+|---|---|
+| `GameReports` (release) | Takes each game's report 5 times a second while anyone needs it (the game event tags, or the demo): `q2_sv_report`, from `engine/g_headless.c` (the level, each player's state, the monsters near them, the deaths since the last one). Matches' events go to `GameTags` |
+| `GameTags` (release) | The `[GameQuake2]` provider: a bounded queue, a flush once a second, the tags only it writes |
+| `DemoExtension` | Demo mode and its guard, the co-op demo match, the alarms saved on the plant's tags, the routes under `/system/quake2/demo/` (`play.js`, `state`, `featured`, `mode`) |
+| `DemoFeatured` | `Featured/` from the presenter's game, 5 times a second (compass and radar) and once a second (the rest) |
+| `DemoDrive` | Every binding from the game to the plant, and the tooltips' words (`DemoPlant/Drivers/`). Change a mapping here and nowhere else. A weapon change (the weapon in hand changing, or empty) is TIC-101's windup; the level's clock going back is a restart, never a death |
+| `DemoPlant` | The plant's physics: values easing toward what they're told, the Windup Furnace's heat and cooling, the fans' spin-down, the manual trip, TIC-101's tags and its 2-minute history dataset |
+| `DemoLoop` | TIC-101, with the player as the final control element. Each shot's heat (its damage over 32, times 20 %·s: 100 % OUT is 160 damage a second) arrives 0.5 s late at a heater (a first-order lag of 2 s) feeding the zone (8 s), and PV is 60 + 0.6 × the zone's heat in %. The PI is SIMC on the half rule's fit (K 0.6 °C/%, τ 9 s, θ 1.6 s): Kc 4.6 %/°C, Ti 9 s, on a twin of the furnace that fires only while the player can and holds its integral meanwhile. IAE and time in tolerance over 2 minutes, an automatic SP step every 45 s after 2 minutes without a write, AUTO with nobody playing |
+| `DemoLink` | `DemoLink/`'s write handlers: the demo-mode check, one command per 2 s, the chat filter |
+
+The engine side is in the release too: `engine/g_headless.c`, compiled against each game's own
+headers (`scripts/build-engine.sh`), and a one-line hook in each game's `ClientObituary` and
+`Killed` (`engine/patches/05-game-report-hooks.patch`, and `engine/patches/<game>/` for the mission
+packs and CTF). `ign_say` (sv_headless.c) puts a chat line in every player's chat area.
+
+`demo/make-project.py` writes the project as Ignition 8.3 file resources: stock Perspective views,
+the Man Down toast's gateway tag change script (on `DemoPlant/Line/ManDown`), and a project
+stylesheet for the fans' rotors. `spike/demo/walk.sh` runs the demo script in three headless
+Chromes and puts each step's two windows side by side; `spike/demo/loop.sh` plays TIC-101's loop
+(`loop-walk.js` holds the band) and `loop-summary.py` reads back its state.
 
 ---
 

@@ -1,0 +1,9 @@
+{
+  "custom": {
+    "gameProvider": "GameQuake2",
+    "game": "Quake2"
+  },
+  "props": {
+    "theme": "dark"
+  }
+}

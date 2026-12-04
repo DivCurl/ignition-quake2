@@ -43,6 +43,8 @@ public class GatewayHook extends AbstractGatewayModuleHook {
     private static volatile GatewayContext staticContext;
     private static volatile Quake2Module module;   // static for servlet access
     private static volatile String ignitionVersion, moduleVersion;
+    /** The build's extension (the demo build's), or null: a release build has none */
+    private static volatile Extension extension;
 
     @Override
     public void setup(GatewayContext context) {
@@ -109,6 +111,33 @@ public class GatewayHook extends AbstractGatewayModuleHook {
             logger.error("Quake II: module init failed, games unavailable: {}", e.getMessage(), e);
         }
 
+        // The games' reports, and the matches' events as tags in [GameQuake2]: off until the admin
+        // turns them on (Admin Settings)
+        Quake2Module m = module;
+        if (m != null) {
+            GameReports reports = new GameReports(m);
+            try {
+                GameTags tags = new GameTags(gatewayContext, new File(m.dir(), "game-tags.properties"));
+                tags.start();
+                reports.tags(tags);
+            } catch (Exception | LinkageError e) {
+                logger.error("Quake II: game event tags unavailable: {}", e.toString(), e);
+            }
+            m.reports(reports);
+
+            // An extension only some builds carry (the demo build's); a release build has none
+            Extension x = Extension.load();
+            if (x != null) {
+                try {
+                    x.start(gatewayContext, m, reports.tags());
+                    extension = x;
+                } catch (Exception | LinkageError e) {
+                    logger.error("Quake II: extension {} failed to start: {}", x.getClass().getSimpleName(), e.toString(), e);
+                }
+            }
+            reports.start();
+        }
+
         try {
             gatewayContext.getWebResourceManager().addServlet("quake2", Quake2Servlet.class);
             logger.info("Quake II: servlet registered at /system/quake2");
@@ -129,6 +158,15 @@ public class GatewayHook extends AbstractGatewayModuleHook {
     @Override
     public void shutdown() {
         logger.info("Quake II module shutdown BEGIN");
+        Extension x = extension;
+        extension = null;
+        if (x != null) {
+            try {
+                x.stop();
+            } catch (Exception e) {
+                logger.warn("Quake II: error stopping the extension", e);
+            }
+        }
         Quake2Module m = module;
         module = null;
         if (m != null) {
@@ -151,6 +189,11 @@ public class GatewayHook extends AbstractGatewayModuleHook {
     @Override
     public boolean isFreeModule() {
         return true;
+    }
+
+    /** The build's extension, or null (always, in a release build). */
+    static Extension extension() {
+        return extension;
     }
 
     /** The module's state, or null if startup failed or the module isn't running. */

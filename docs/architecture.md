@@ -154,6 +154,13 @@ no library.
 The engine imports `q2_net.send` and `q2_net.recv` (the game's packets) and `q2_fs.list`
 (directory listing where WASI's fails).
 
+**Game events and the demo.** A game's report (`q2_sv_report`, `engine/g_headless.c`) is the
+level, each player's state and the deaths since the last one, taken from the game's own structures
+5 times a second, and only while something needs it: the `[GameQuake2]` tags (matches' events,
+off by default) or the demo build's extension (a demo plant run by the featured player).
+The report is read on the game's thread and only queued there; tags are written from a timer of
+their own. Details in [Building](building.md#the-demo-build).
+
 ---
 
 ## Technology Stack

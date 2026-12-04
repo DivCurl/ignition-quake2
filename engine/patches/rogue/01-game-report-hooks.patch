@@ -1,0 +1,39 @@
+--- src/player/client.c
++++ src/player/client.c
+@@ -165,6 +165,8 @@
+ 	return false;
+ }
+ 
++void HL_Obituary(edict_t *self, edict_t *attacker);   /* the gateway's report (engine/g_headless.c) */
++
+ void
+ ClientObituary(edict_t *self, edict_t *inflictor /* unused */, edict_t *attacker)
+ {
+@@ -172,6 +174,8 @@
+ 	char *message;
+ 	char *message2;
+ 	qboolean ff;
++
++	HL_Obituary(self, attacker);   /* the gateway's report */
+ 
+ 	if (!self || !attacker)
+ 	{
+--- src/g_combat.c
++++ src/g_combat.c
+@@ -8,6 +8,8 @@
+ 
+ #include "header/local.h"
+ 
++void HL_MonsterKilled(edict_t *targ, edict_t *attacker);   /* the gateway's report (engine/g_headless.c) */
++
+ void M_SetEffects(edict_t *self);
+ 
+ /*
+@@ -196,6 +198,7 @@
+ 			(!(targ->monsterinfo.aiflags & AI_DO_NOT_COUNT)))
+ 		{
+ 			level.killed_monsters++;
++			HL_MonsterKilled(targ, attacker);   /* the gateway's report */
+ 
+ 			if (coop->value && attacker->client)
+ 			{

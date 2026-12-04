@@ -141,8 +141,17 @@ link() {
   echo "Built $out ($(wc -c < "$out") bytes)"
 }
 
+# The game's report for the gateway (engine/g_headless.c), compiled against each game's own headers
+game_report() {   # game_report <game> <the game's source folder holding header/>
+  local o="$OBJ/$1/g_headless.o"
+  mkdir -p "$(dirname "$o")"
+  "$CC" $CFLAGS $GAME_RENAME -I"$2" -c "$ENGINE_DIR/g_headless.c" -o "$o" || failed=1
+  objs+=("$o")
+}
+
 objs=()
 compile baseq2 "$GAME_RENAME" $GAME
+game_report baseq2 "$Y/src/game"
 if [ "$failed" != 0 ]; then echo "Compile errors (above)" >&2; exit 1; fi
 link baseq2 quake2.wasm
 
@@ -161,6 +170,10 @@ for game in xatrix rogue ctf; do
     mkdir -p "$G/$(dirname "$f")"
     tr -d '\r' < "$src/$f" > "$G/$f"
   done
+  # The game's own patches (engine/patches/<game>/: the report's hooks)
+  for p in "$ENGINE_DIR"/patches/"$game"/*.patch; do
+    if [ -f "$p" ]; then patch -s -p0 -d "$G" < "$p"; fi
+  done
   upper=$(echo "$game" | tr '[:lower:]' '[:upper:]')
   files=$(awk "/^${upper}_OBJS_ = /{f=1;next} f&&/^[[:space:]]*\$/{f=0} f" "$src/Makefile" \
     | tr -d '\\\t\r' | tr -s ' ' '\n' | grep '\.o$' | grep -v '^src/shared/' | sed 's/\.o$//')
@@ -171,6 +184,7 @@ for game in xatrix rogue ctf; do
     "$CC" $CFLAGS $GAME_RENAME -c "$G/$f.c" -o "$o" || failed=1
     objs+=("$o")
   done
+  game_report "$game" "$G/src"
   if [ "$failed" != 0 ]; then echo "Compile errors in $game (above)" >&2; exit 1; fi
   link "$game" "quake2-$game.wasm"
 done

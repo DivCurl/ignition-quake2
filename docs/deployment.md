@@ -13,6 +13,8 @@ test it in Docker. Building it yourself is in [Building](building.md).
 - [Access](#access)
 - [Reverse proxies](#reverse-proxies)
 - [Metrics and the connection log](#metrics-and-the-connection-log)
+- [Game events as tags](#game-events-as-tags)
+- [The demo](#the-demo)
 - [Resource Requirements](#resource-requirements)
 - [Testing in Docker](#testing-in-docker)
 
@@ -375,6 +377,152 @@ keep no longer than needed, and disclose. The module says so on the start page's
 records ("This gateway records connections (address, time, name) for its admin."), but whether that
 notice is enough where you are is your call. Turn it Off in Admin Settings, or delete the folder,
 if you don't need it.
+
+---
+
+## Game events as tags
+
+The matches' events can show up as Ignition tags in a provider of the module's own, `[GameQuake2]`,
+for a project's own alarms, scripts and screens. A scoreboard in the break room, a message when
+someone hits the frag limit, that sort of thing. Matches only (co-op, deathmatch, CTF): a
+single-player game is one person's own business. Off by default.
+
+**Turning it on.** Admin Settings > Game Events as Tags > "Publish match events as tags in
+[GameQuake2]", then Save Changes. The provider shows up among the gateway's tag providers at once.
+"Include signed-in players' names in event texts" is a second box, off by default: without it,
+events say "a player"; with it, anyone who can read the gateway's tags can see who played and when.
+Anonymous players are never named. The settings live in `user-lib/quake2/game-tags.properties`.
+
+**Turning it off** keeps the provider, every tag at Bad quality (`_Info/Enabled` false), so the
+alarms and scripts a project put on the tags are kept. Off before it was ever on, there's no
+provider at all. While it's off the games aren't asked for anything, so it costs them nothing.
+
+**The tags.** Written at most once a second, each only when it changed, with the event's own time.
+Counters start at 0 at each gateway start.
+
+| Tag | Type | What |
+|---|---|---|
+| `_Info/About`, `Enabled`, `PlayerNames`, `EventsLastSecond`, `DroppedEvents` | | What the provider is, the two settings, and the queue (2,000 events; past it they're dropped and counted) |
+| `Totals/MatchesRunning`, `PlayersOnline`, `KillsLast10s` | Int4 | Right now, all matches |
+| `Totals/MatchesStarted`, `MatchesEnded`, `Kills`, `Deaths`, `Suicides`, `EventSeq` | Int8 | Counters. Kills count monsters too (co-op) |
+| `Totals/FragLimitReached` | Boolean | Some deathmatch is at its frag limit |
+| `Totals/LastEvent`, `LastEventTime`, `RecentEvents` | String, DateTime, DataSet | The newest event, and the last 20 (Time, Match, Type, Text) |
+| `Matches/<id>/...` | | One folder per running match (its id as on the start page): `Map`, `Mode`, `LevelName`, `LevelTime`, `MonstersKilled`, `MonstersTotal`, `Players`, `MaxPlayers`, `Kills`, `Deaths`, `Suicides`, `KillsLast10s`, `FragLeader`, `FragLimit`, `FragLimitReached`, `MatchStarted`, `MatchEnded`, `LastEvent`, `LastEventTime`, `EventSeq`, `RecentEvents`. It goes a minute after the match ends |
+
+Event types: `kill`, `teamkill`, `death` (a monster or the level got them), `suicide`, `joined`,
+`left`, `level_started`, `map_started`, `frag_limit`, `match_started`, `match_ended`. The texts say
+"A player killed an Enforcer", "A player fragged a player with the railgun", "A player died
+(lava)".
+
+**Alarms.** Game alarms are real alarms: they count in `[System]Gateway/Alarming` and show in any
+alarm table that doesn't filter them out. So priority **Diagnostic**, ack mode **Auto**, a display
+path starting "Game (not plant):", no notification pipeline, and filter `prov:GameQuake2:*` out of
+operators' alarm tables. Put them on `Totals/` (a match's folder changes name with every match) and
+on rates and states, not counters: "Kills above 100" fires once and stays active until the gateway
+restarts. The Designer's Import Tags doesn't work on a module's own provider; add alarms in the
+Designer's tag editor.
+
+---
+
+## The demo
+
+A separate build of the module for showing Ignition and the game side by side: a make-believe
+plant with real Ignition alarms, run by the player on screen, a Perspective dashboard, and buttons
+in Perspective that reach into the game. Each of the plant's devices is named for what it really
+measures: the Blood Bank is your health, the Ammo Vat your ammo. It's a demo, not a feature: the
+release module has none of it, and demo modules aren't published.
+
+**Building and running it.** `mvn -Pdemo clean package` and `package-quake2-modl.ps1 -Demo` make
+`quake2-perspective-v<version>-showcase.modl`, named "Ignition Quake II Showcase" with the
+release's module id, so installing one replaces the other ([Building](building.md#the-demo-build)).
+`scripts/setup-ignition-container.sh demo-gw --demo` (or `.ps1 -Demo`) makes a Docker gateway with
+it and the demo's Perspective project (`demo/project/GameDemo`), waits for the demo match, and
+prints the two pages to open side by side, in two windows:
+
+| Window | Page |
+|---|---|
+| Left | `http://<gateway>:8088/data/perspective/client/GameDemo/overview`: the dashboard (a wide layout from 1200 px, a compact one for half a 1920x1080 screen). No login needed |
+| Right | `http://<gateway>:8088/system/quake2`: the start page. The co-op demo match on base1 ("by Demo") is already running. Join it |
+
+**The game runs the plant.** The plant follows the player on the presenter's screen (the browser
+with the play page open), so you can watch the mimic and tell what they're doing. Each part's
+tooltip says what it follows.
+
+| Plant | What it follows |
+|---|---|
+| Stride Pump | Moving. Stops when the player stops |
+| Cardio Fans | Moving: they spin, and run down over 3 seconds after the player stops |
+| Footwork Flow | Speed, in map units a second (running is 300) |
+| Ammo Vat | Ammo left for the weapon in hand (the blaster needs none: full) |
+| Blood Bank | Health, in percent (Blood Bank Low, a Low alarm, below 25) |
+| Lead Smelter | TIC-101's process: each shot heats it by the weapon's damage, so the railgun, rockets and the BFG heat it far more than the blaster. The player is the loop's final control element (below). Above 76 °C, "Lead Smelter Overheat", a High alarm |
+| Windup Furnace | Damage the player takes, integrated: each hit heats it and it cools back down. Too much too fast and Zone 3 passes 76 °C, "Integral Windup", a High alarm |
+| Trigger Valve (TV-101), Pain Valve | Open while firing, and while taking damage |
+| The line | A death trips it (Man Down, a Medium alarm) until the respawn; a new level, or the level restarted, starts the line up again (never a death); a deathmatch's frag limit idles it |
+| Tiles | TIC-101's IAE and In Tolerance (yours against the PID's), Frags Shipped (kills), Man Downs (deaths) |
+
+**The loop the player closes.** TIC-101 runs in MAN: PLAYER, and your rate of fire, weighted by
+each shot's damage, is its output (100 % is 160 damage a second). Each shot heats the smelter a
+couple of seconds late. 32 damage a second holds 72 °C: a shotgun blast every second and a half,
+or a railgun slug every five seconds or so. Held down, the shotgun climbs to about 75, just under
+the High limit, and the blaster settles around 66 °C; the machinegun, the railgun or rockets held
+down run away. Keep PV within ±2 °C of SP. Nobody touching the
+setpoint for 2 minutes, it steps on its own every 45 s (70 to 74); **−** and **+** on the faceplate
+move it from 64 to 74. Quake II has no reload, so a weapon change is the actuator's saturation:
+while the weapon in hand is empty, and for about a second after it changes, the trigger does
+nothing, OUT is 0 and WINDUP lights. IAE and In Tolerance score your last 2 minutes against a PID's
+(Kc 4.6 %/°C, Ti 9 s) on its own copy of the furnace, which can't fire while you can't either.
+Nobody playing, the loop runs in AUTO and the smelter waits at its setpoint.
+
+The demo match has Quake II's cheats on, so the presenter can `give railgun` and `give slugs` at
+the console. Nobody featured, the plant idles: "Waiting for a player".
+
+**The script**, about four minutes:
+
+| Step | In Perspective | In the game |
+|---|---|---|
+| Before anyone plays | "Waiting for a player": the line stopped, the levels steady | The start page with the demo match |
+| Join and walk around | The line starts up: the Stride Pump, then the Cardio Fans, then the furnaces. Footwork Flow is your speed. The Featured Player tiles follow you: health, armor, weapon and ammo, kills, the level and its time, monsters, and a compass and radar (other players and monsters near you) | The plant mirror panel in the corner: TIC-101's temperature against its setpoint and the line's state |
+| **Send** a chat line | Game Link's log line: `OK ... DemoLink/Chat` | "PLANT-GW-01: ..." in everyone's chat |
+| Hold the band | Fire a shot now and then (`give railgun`, look at the floor): PV follows a couple of seconds late. The setpoint steps on its own, or click **−** or **+**. IAE and In Tolerance score you against the PID | The mirror: PV and SP on the faceplate's bar, OUT and the PID's figure, your IAE against the PID's |
+| Run the weapon dry (or change weapons) | WINDUP lights, OUT drops to 0 and PV sags | WINDUP lights on the mirror too |
+| Hold the trigger down for a few seconds | The Ammo Vat drains and TV-101 opens; PV overshoots past 76 and "Lead Smelter Overheat" goes Active | A faint red pulse (one fade every 2 s) and a "HIGH ALARM" banner |
+| **Acknowledge** it in the alarm table | It acknowledges, the smelter cools, the alarm clears | The pulse fades out |
+| Die (or type `kill`) | The Blood Bank empties and the line trips: "Man Down" goes Active, and a "MAN DOWN" toast comes from an ordinary gateway tag change script on `Line/ManDown` | The mirror says what got you |
+| **Trip: Integral Windup**, then **Clear** | The manual trip: the Windup Furnace's Zone 3 past 76 °C in about 20 s, back over 30 s | The banner and pulse again |
+| **Restart Level** | The line starts up again: no Man Down, no toast | base1 starts over |
+
+**What's in the provider.** The demo turns the game event tags on and adds three folders:
+
+| Folder | What |
+|---|---|
+| `DemoPlant/` | The plant: `AmmoVat/Level` (%), `BloodBank/Level` (%) and `Low`, `FootworkFlow/Rate` (u/s), `StridePump/Running`; the Lead Smelter (`LeadSmelter/TriggerValve`, TV-101, and `CardioFan/Running`, `State`, `Speed`) and its loop, `TIC101/` (`PV`, `SP`, `HiLimit` 76.0, `Band` 2.0, `Out` and `PidOut` in %, `PidRate` in damage a second, `Mode`, `Windup`, `NextStepIn` in seconds, the 2-minute scores `Iae`, `IaePid`, `InTol`, `InTolPid` (-1 before there's a score), and `History`, its last 2 minutes as a dataset, so no historian is needed); the Windup Furnace of four zones (`WindupFurnace/Zone1/Temp` ... `Zone4/Temp`, Zone 3 with `SP` 72.0 and `HiLimit` 76.0, `Heat`, `PainValve`, and its Cardio Fan); `Line/State`, `StateText`, `ManDown`, `DownDetail` and `Events` (the line's own log); `Kpi/` (`FragsShipped`, `ManDowns`); `Drivers/` (the tooltips' words); and `Trip/Active` and `Trip/Ends` for the manual trip |
+| `DemoLink/` | The commands, the only tags anyone may write: `TripFurnace`, `ClearTrip`, `TIC101SP` (TIC-101's setpoint, 64 to 74 °C), `Chat` (text), `RestartLevel`, and the read-only `LastCommand`, `LastResult`, `LastTime`, `Refused` |
+| `Featured/` | The presenter's player: health, armor, weapon and ammo by type, frags, kills, deaths, the level, monsters and secrets, and for the compass and radar `Yaw`, `YawSmooth`, `Pitch`, `Speed`, `PosX`, `PosY` and `Radar`. `Label` is "Player 1", never a name |
+
+The plant's alarms are saved on its tags by the module at each start: Lead Smelter Overheat
+(High, manual acknowledge, `TIC101/PV` above 76.0), Integral Windup (High, manual, the Windup
+Furnace's Zone 3 above 76.0), Man Down (Medium, manual), Blood Bank Low (Low, auto), and the game's
+own Kill Streak (Diagnostic, auto) on `Totals/KillsLast10s`. No notification pipelines.
+
+**Demo mode and its guard.** The demo module turns demo mode on only on a gateway that looks like a
+demo gateway: no project but `GameDemo` and no tag provider but `default`, `System` and
+`[GameQuake2]`. Anywhere else it stays off (no plant, no demo match, every command refused) and
+Admin Settings > Demo Mode says why; the admin can set it On, Off or Auto there. The setting is in
+`user-lib/quake2/demo.properties`.
+
+**The Ignition trial.** A gateway without a license runs a 2-hour trial; a restart doesn't reset
+it, Reset Trial on the gateway's home page does. Reset it right before presenting.
+
+**Safety.** The screens carry no disclaimers (a Blood Bank fools nobody), so the guard does that
+job, and the demo keeps to itself. "Showcase" is in the module's name, and the guard keeps demo mode
+off a gateway with anything else on it. Game things wear the module's olive; red and amber belong to
+the plant's alarms, and the plant alarm table's filter keeps game alarms off it. The module writes
+nothing but its own provider; Perspective reaches the game only through `DemoLink/`'s fixed
+commands, one per 2 seconds, with the chat text stripped of everything the server's console could
+read as more than text (`;`, `"`, `\`, `$`, `%`, control characters) and cut at 80 characters. The
+pulse is slow and faint, a static tint for browsers set to reduce motion, and [Plant: Off] on the
+play bar turns the panel, banner and pulse off.
 
 ---
 

@@ -15,6 +15,9 @@
 #                   a -signed.modl when -Signed is given)
 #   -Signed         install the signed build; the gateway keeps refusing unsigned modules
 #   -Heap MB        gateway Java heap (default 3072; a stock Ignition install has 1024)
+#   -Demo           the newest showcase module (-showcase.modl) and the demo's Perspective project
+#                   (demo\project\GameDemo), then waits for the demo match and prints the two pages
+#                   to open (docs\deployment.md, "The demo")
 #   -Yes            don't ask before deleting an existing container
 #
 # The gateway admin login is admin / $env:QUAKE2_TEST_ADMIN_PASSWORD (default quake2-test-pw).
@@ -30,6 +33,7 @@ param(
     [string]$Modl,
     [switch]$Signed,
     [int]$Heap = 3072,
+    [switch]$Demo,
     [switch]$Yes
 )
 
@@ -41,7 +45,9 @@ $adminPw = if ($env:QUAKE2_TEST_ADMIN_PASSWORD) { $env:QUAKE2_TEST_ADMIN_PASSWOR
 $base = "http://127.0.0.1:$Port"
 
 Assert-Docker
-$file = Find-Modl $Modl ([bool]$Signed)
+$file = Find-Modl $Modl ([bool]$Signed) ([bool]$Demo)
+$project = Join-Path $script:RepoRoot 'demo\project\GameDemo'
+if ($Demo -and -not (Test-Path (Join-Path $project 'project.json'))) { Stop-WithError "no demo project in $project (python demo\make-project.py)" }
 if ((Test-Container $Name) -and -not $Yes) {
     Write-Host "Container '$Name' exists. It will be DELETED and recreated, with all its gateway data."
     if ((Read-Host 'Type the container name to continue') -ne $Name) { Stop-WithError 'aborted (use -Yes to skip this prompt)' }
@@ -56,6 +62,18 @@ $createArgs = @('create', '--name', $Name, '-p', "${Port}:8088",
 if ($LASTEXITCODE -ne 0) { Stop-WithError 'docker create failed' }
 # Modules must be in place before the first start, or the gateway ignores them.
 Invoke-Docker cp $file "${Name}:$script:Ign/user-lib/modules/quake2-perspective.modl"
+# The demo's project, as files, before the first start: the gateway finds it there (Ignition 8.3
+# keeps projects as plain files under data/projects/, a folder that only appears at the first start)
+if ($Demo) {
+    $stage = Join-Path $env:TEMP ("quake2-demo-project-" + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path (Join-Path $stage 'projects') | Out-Null
+    Copy-Item -Recurse $project (Join-Path $stage 'projects\GameDemo')
+    # as a tar owned by the gateway's user (2003, the image's ignition): a folder docker cp makes is
+    # root's, and the gateway couldn't write its project index next to it
+    & cmd /c "tar --uid 2003 --gid 2003 -cf - -C `"$stage`" projects | docker cp -a - ${Name}:$script:Ign/data/"
+    if ($LASTEXITCODE -ne 0) { Stop-WithError "couldn't copy the demo project into the container" }
+    Remove-Item -Recurse -Force $stage
+}
 Invoke-Docker start $Name | Out-Null
 Copy-GameData $Name $Data
 Copy-Branding $Name $Branding
@@ -81,3 +99,19 @@ while (((Get-Date) - $start).TotalSeconds -lt 360) {
 }
 Wait-Ready $Port
 Write-Host "Gateway login: admin / $adminPw"
+if ($Demo) {
+    $start = Get-Date
+    while (-not ((Get-Text "$base/system/quake2/" 3) -match '>by Demo<')) {
+        if (((Get-Date) - $start).TotalSeconds -gt 240) { Stop-WithError "the demo match didn't start within 4 minutes (docker logs $Name)" }
+        Start-Sleep -Seconds 4
+    }
+    $mode = Get-Text "$base/system/quake2/demo/mode" 5
+    if ($mode -notmatch '"on":true') { Write-Host -ForegroundColor Yellow "WARNING: demo mode is off: $mode" }
+    Write-Host "Demo match running after $([int]((Get-Date) - $start).TotalSeconds) s. Open, side by side in two windows:"
+    Write-Host "  Perspective: $base/data/perspective/client/GameDemo/overview"
+    Write-Host "  The game:    $base/system/quake2  (Join on the demo match, `"by Demo`")"
+    $trial = Get-Text "$base/data/api/v1/trial" 5
+    if ($trial -match '"trialSecondsLeft":\s*(\d+)') {
+        Write-Host "Ignition trial: $([int]([int]$Matches[1] / 60)) minutes left (Reset Trial on the gateway's home page gives 2 hours more)."
+    }
+}

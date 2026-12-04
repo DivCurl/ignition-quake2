@@ -22,15 +22,23 @@ container_port() { docker port "$1" 8088/tcp 2>/dev/null | head -1 | sed 's/.*:/
 
 # Newest built module, or $1 if given; a -signed.modl when $2 is true.
 find_modl() {
-    local modl="$1" signed="$2" pattern f
+    local modl="$1" signed="$2" demo="${3:-false}" pattern f
     if [ -n "$modl" ]; then
         [ -f "$modl" ] || die "not found: $modl"
         echo "$modl"
         return
     fi
+    if [ "$demo" = true ]; then   # the showcase build's (-showcase.modl)
+        pattern='quake2-perspective-v*-showcase.modl'
+        [ "$signed" = true ] && pattern='quake2-perspective-v*-showcase-signed.modl'
+        f=$(ls -t "$ROOT"/ignition-module/build/$pattern 2>/dev/null | grep -v -- '-ign2027' | head -1 || true)
+        [ -n "$f" ] || die "no showcase module in ignition-module/build/ (mvn -Pdemo clean package, then package-quake2-modl -Demo; see docs/building.md)"
+        echo "$f"
+        return
+    fi
     pattern='quake2-perspective-v*[0-9].modl'
     [ "$signed" = true ] && pattern='quake2-perspective-v*-signed.modl'
-    f=$(ls -t "$ROOT"/ignition-module/build/$pattern 2>/dev/null | grep -v -- '-ign2027' | head -1 || true)
+    f=$(ls -t "$ROOT"/ignition-module/build/$pattern 2>/dev/null | grep -v -- '-ign2027' | grep -v -E -- '-(demo|showcase)' | head -1 || true)
     [ -n "$f" ] || die "no built module in ignition-module/build/ (see docs/building.md)"
     echo "$f"
 }

@@ -21,10 +21,15 @@
 #         Output: quake2-perspective-vX.Y.Z-ign2027.modl (and -ign2027-signed.modl)
 #   all   both of the above
 #
-# -Demo: the demo modules instead, for the chosen target(s). This port has no demo build yet, so
-#        it stops with a message.
-# -All:  everything this port makes: both targets, release, and demo once there is one (for now,
-#        the same as -Target all).
+# -Demo: the showcase modules instead, for the chosen target(s):
+#        quake2-perspective-vX.Y.Z-showcase.modl (-ign2027-showcase.modl for 2027), from
+#        gateway\target-demo\gateway.jar (mvn -Pdemo clean package). Named "Ignition Quake II
+#        Showcase", the same module id as the release (installing one replaces the other).
+#        Showcase modules are kept locally; they are not released.
+# -All:  everything this port makes: both targets, release and demo.
+#
+# Each jar is checked first (scripts\lib\check-jar-demo.py): a release jar must hold none of the
+# demo's code, a demo jar all of it.
 
 param(
     [switch]$NoSign,
@@ -36,9 +41,8 @@ param(
 # Declared minimum Ignition version for the 2027.x build.
 $Ign2027MinVersion = '2027.2.0'
 
-# This port has no demo build yet. One that comes sets this to $true and makes its module in
-# Build-Module (the -Demo branch there).
-$HasDemo = $false
+# This port has a demo build (docs\building.md, "The demo build")
+$HasDemo = $true
 
 $scriptDir = $PSScriptRoot                              # <repo>/ignition-module/
 $src       = Split-Path $scriptDir -Parent              # <repo>/
@@ -64,7 +68,6 @@ foreach ($t in $targets) {
         $builds += [pscustomobject]@{ Target = $t; Demo = [bool]$Demo }
     }
 }
-if ($All -and -not $HasDemo) { Write-Host "-All: no demo build in this port yet, so the release modules for both targets." }
 
 # Read version from module.xml (used for .modl filename and display)
 [xml]$xml = Get-Content (Join-Path $scriptDir 'module.xml')
@@ -73,17 +76,30 @@ $ver = $xml.modules.module.version
 # Verify all inputs exist before touching anything (a missing JAR must not yield a partial .modl)
 # gateway.jar plus its runtime jars (headless-renderer, Chicory, ASM), which the gateway build
 # copies to gateway\target\lib\ as <groupId>.<artifactId>.jar. Every jar module.xml lists must exist.
-$inputs = [ordered]@{ 'module.xml' = Join-Path $scriptDir 'module.xml' }
-foreach ($jar in $xml.modules.module.jar) {
-    $name = $jar.'#text'
-    if ($name -eq 'gateway.jar') { $inputs[$name] = Join-Path $scriptDir 'gateway\target\gateway.jar' }
-    else                         { $inputs[$name] = Join-Path $scriptDir "gateway\target\lib\$name" }
+# A release's jars are in gateway\target\, a demo's in gateway\target-demo\
+function Get-Inputs([bool]$Demo) {
+    $dir = if ($Demo) { 'gateway\target-demo' } else { 'gateway\target' }
+    $in = [ordered]@{ 'module.xml' = Join-Path $scriptDir 'module.xml' }
+    foreach ($jar in $xml.modules.module.jar) {
+        $name = $jar.'#text'
+        if ($name -eq 'gateway.jar') { $in[$name] = Join-Path $scriptDir "$dir\gateway.jar" }
+        else                         { $in[$name] = Join-Path $scriptDir "$dir\lib\$name" }
+    }
+    return $in
 }
-$missing = @($inputs.Values | Where-Object { -not (Test-Path $_) })
-if ($missing) {
-    Write-Host -ForegroundColor Red "ERROR: Missing build output(s) - build the module first (see README):"
-    $missing | ForEach-Object { Write-Host -ForegroundColor Red "  $_" }
-    exit 1
+foreach ($d in @($builds | ForEach-Object { $_.Demo } | Sort-Object -Unique)) {
+    $in = Get-Inputs $d
+    $missing = @($in.Values | Where-Object { -not (Test-Path $_) })
+    if ($missing) {
+        $cmd = if ($d) { 'mvn -Pdemo clean package' } else { 'mvn clean package' }
+        Write-Host -ForegroundColor Red "ERROR: Missing build output(s) - build the module first ($cmd in ignition-module\):"
+        $missing | ForEach-Object { Write-Host -ForegroundColor Red "  $_" }
+        exit 1
+    }
+    # A release jar must hold none of the demo's code, a demo jar all of it
+    $kind = if ($d) { 'demo' } else { 'release' }
+    & python -I (Join-Path $src 'scripts\lib\check-jar-demo.py') $in['gateway.jar'] $kind
+    if ($LASTEXITCODE -ne 0) { exit 1 }
 }
 
 # Signing: decided once for the whole run
@@ -94,17 +110,14 @@ $sign = (-not $NoSign) -and (Test-Path $keystore)
 function Build-Module([string]$Target, [bool]$Demo) {
     if ($Target -eq '2027') { $minIgn = $Ign2027MinVersion; $suffix = '-ign2027' }
     else                    { $minIgn = $xml.modules.module.requiredIgnitionVersion; $suffix = '' }
-    if ($Demo) {
-        # A demo build goes here: its own inputs and a "-demo" in the file name.
-        Write-Host -ForegroundColor Red "ERROR: no demo build in this port yet."
-        exit 1
-    }
+    if ($Demo) { $suffix += '-showcase' }
+    $inputs = Get-Inputs $Demo
 
     Write-Host ""
     Write-Host "============================================================"
     Write-Host "  Quake II Perspective Module Packager  v$ver"
     Write-Host "============================================================"
-    Write-Host "  Target:  Ignition $Target (requires $minIgn+)"
+    Write-Host "  Target:  Ignition $Target (requires $minIgn+)$(if ($Demo) { ', demo' } else { ', release' })"
     Write-Host "  Source:  $src"
     Write-Host "  Stage:   $stage"
     Write-Host "  Output:  $out"
@@ -129,6 +142,7 @@ function Build-Module([string]$Target, [bool]$Demo) {
     $stagedXml = Join-Path $stage 'module.xml'
     $text = [IO.File]::ReadAllText($stagedXml)
     $text = $text -replace '<requiredIgnitionVersion>[^<]*</requiredIgnitionVersion>', "<requiredIgnitionVersion>$minIgn</requiredIgnitionVersion>"
+    if ($Demo) { $text = $text -replace '<name>[^<]*</name>', '<name>Ignition Quake II Showcase</name>' }
     [IO.File]::WriteAllText($stagedXml, $text, [Text.UTF8Encoding]::new($false))
 
     Write-Host "Staged files:"

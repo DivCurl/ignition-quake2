@@ -142,6 +142,17 @@ full loadout for single player, for those who do.
 | Version tests | Done | The unsigned 1.1.0 build passes the smoke test on all five Ignition versions, 8.3.0 to 2027.2.0-beta2 |
 | Signed modules and the release | Done | Played through, signed and out as `v1.1.0` |
 
+## M9 — Game events and the demo
+
+Ignition and the game, both ways. Not released yet.
+
+| Deliverable | Status | Notes |
+|---|---|---|
+| Game events as tags | Done | Matches' kills, deaths, levels and frag limits in `[GameQuake2]`, off by default, for a project's own alarms and scripts ([Deployment](deployment.md#game-events-as-tags)) |
+| The demo build | Done | A separate module with a plant the game runs, each device named for what it measures (move and the Stride Pump runs, fire the railgun and the Lead Smelter overheats, die and it's Man Down), a Perspective dashboard, and buttons that reach back into the game ([Deployment](deployment.md#the-demo)). No disclaimers on the screens. Kept local |
+| A loop the player closes | Done | TIC-101: your rate of fire holds the Lead Smelter in a band around a setpoint the audience can move, and a PID on a copy of the furnace keeps score. Quake II has no reload, so changing weapons is the windup |
+| Live screens in base1 | Idea | The spike's in-world dashboards on base1's computer bank, fed from the demo's plant |
+
 ---
 
 ## Later
@@ -180,5 +191,8 @@ The calls that shaped the project, newest last.
 | 2026-11-29 | One dedicated server per match, every player's own browser client joining it |
 | 2026-11-29 | Players anonymous by default, or signed in with a name and password. Signed-in saves kept 7 days after the last game by default, or forever |
 | 2026-12-02 | A Metrics page for the admin only, on by default, counts only, with fixed retention (48 hours by the minute, 30 days by the quarter hour, 2 years by the day) in a private store, not the Tag Historian. The play page sends its frame rate over the game's WebSocket |
+| 2026-12-02 | Game events as tags: matches only, off by default, no names unless the admin says so, in a provider of the module's own |
+| 2026-12-02 | A demo build, separate from the release, on its own branch: a simulated plant driven by the game, real alarms, a Perspective dashboard |
+| 2026-12-02 | After play-testing the demo: no disclaimers on its screens (the guard keeps it off real gateways), and each plant device named for what it measures (the Blood Bank, the Ammo Vat), no footnotes or helper lines |
 | 2026-12-02 | A connection log for the admin only: on by default with a notice on the start page, kept 30 days (7, 30, 90, 365 or Off), with trusted proxies for `X-Forwarded-For`, which the password lockouts then use too |
 | 2026-12-02 | A full loadout option for single player in 1.1.0, off by default on every level, given again after dying on that level (its autosave), never on another loaded save |

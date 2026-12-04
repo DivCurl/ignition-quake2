@@ -95,6 +95,8 @@ public final class Quake2Module {
     /** {@link #shutdown} has run (under this object's lock, with the preparer's last step) */
     private boolean stopped;
     private volatile long compileMs, dataMs;
+    /** The games' reports and the game event tags (GatewayHook sets them at start) */
+    private volatile GameReports reports;
 
     Quake2Module(File dir) throws IOException {
         this.dir = dir;
@@ -338,6 +340,20 @@ public final class Quake2Module {
         return s.isEmpty() ? List.of() : List.of(s.split(","));
     }
 
+    /** The module's folder in the gateway's user-lib (quake2/). */
+    File dir() {
+        return dir;
+    }
+
+    void reports(GameReports r) {
+        reports = r;
+    }
+
+    /** The games' reports and the game event tags; null before the gateway's start has set them. */
+    GameReports reports() {
+        return reports;
+    }
+
     /** ThreeWave CTF can be hosted: its data is built and its engine is in the module. */
     boolean ctfAvailable() {
         return Files.isRegularFile(packs.resolve("ctf").resolve("pak0.pk3")) && Quake2Engine.Program.available("ctf");
@@ -491,6 +507,13 @@ public final class Quake2Module {
 
     void shutdown() {
         preparer.interrupt();
+        GameReports r = reports;
+        if (r != null) {
+            r.stop();
+            if (r.tags() != null) {
+                r.tags().close();   // the provider stays, with what projects put on its tags
+            }
+        }
         sweeper.shutdownNow();
         GameServers g;
         synchronized (this) {
