@@ -65,14 +65,14 @@ import java.util.concurrent.TimeUnit;
  * (the plant mirror with TIC-101's bar, the alarm banner and pulse).
  * <p>
  * <b>The guard.</b> Demo mode starts on only on a gateway that looks like a demo gateway: no
- * project but the demo's own (GameDemo) and no tag provider but default, System and this module's.
+ * project but the demo's own (Quake2Showcase) and no tag provider but default, System and this module's.
  * Otherwise it stays off and says why; the admin can turn it on (Admin Settings, or POST demo/mode).
  * The setting is kept in user-lib/quake2/demo.properties.
  */
 final class DemoExtension implements Extension {
 
     private static final Logger logger = LoggerFactory.getLogger("Quake2.Demo");
-    static final String PROJECT = "GameDemo";
+    static final String PROJECT = "Quake2Showcase";
     /** The demo match's "player" on the start page's Matches table */
     static final String DEMO_HOST = "Demo";
     static final String DEMO_MAP = "base1";

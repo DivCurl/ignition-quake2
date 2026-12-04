@@ -331,7 +331,7 @@ cd ignition-module
 mvn clean package          # the release: gateway/target/gateway.jar
 mvn -Pdemo clean package   # the demo: gateway/target-demo/gateway.jar, with src/demo/ on top
 powershell -ExecutionPolicy Bypass -File package-quake2-modl.ps1 -Demo   # ...-showcase.modl
-python demo/make-project.py   # (from the repository root) the Perspective project, demo/project/GameDemo
+python demo/make-project.py   # (from the repository root) the Perspective project, demo/project/Quake2Showcase
 ```
 
 The Maven profile `demo` adds `gateway/src/demo/java` and `src/demo/resources` and builds into

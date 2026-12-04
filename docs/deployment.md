@@ -436,12 +436,12 @@ release module has none of it, and demo modules aren't published.
 `quake2-perspective-v<version>-showcase.modl`, named "Ignition Quake II Showcase" with the
 release's module id, so installing one replaces the other ([Building](building.md#the-demo-build)).
 `scripts/setup-ignition-container.sh demo-gw --demo` (or `.ps1 -Demo`) makes a Docker gateway with
-it and the demo's Perspective project (`demo/project/GameDemo`), waits for the demo match, and
+it and the demo's Perspective project (`demo/project/Quake2Showcase`), waits for the demo match, and
 prints the two pages to open side by side, in two windows:
 
 | Window | Page |
 |---|---|
-| Left | `http://<gateway>:8088/data/perspective/client/GameDemo/overview`: the dashboard (a wide layout from 1200 px, a compact one for half a 1920x1080 screen). No login needed |
+| Left | `http://<gateway>:8088/data/perspective/client/Quake2Showcase/overview`: the dashboard (a wide layout from 1200 px, a compact one for half a 1920x1080 screen). No login needed |
 | Right | `http://<gateway>:8088/system/quake2`: the start page. The co-op demo match on base1 ("by Demo") is already running. Join it |
 
 **The game runs the plant.** The plant follows the player on the presenter's screen (the browser
@@ -506,7 +506,7 @@ Furnace's Zone 3 above 76.0), Man Down (Medium, manual), Blood Bank Low (Low, au
 own Kill Streak (Diagnostic, auto) on `Totals/KillsLast10s`. No notification pipelines.
 
 **Demo mode and its guard.** The demo module turns demo mode on only on a gateway that looks like a
-demo gateway: no project but `GameDemo` and no tag provider but `default`, `System` and
+demo gateway: no project but `Quake2Showcase` and no tag provider but `default`, `System` and
 `[GameQuake2]`. Anywhere else it stays off (no plant, no demo match, every command refused) and
 Admin Settings > Demo Mode says why; the admin can set it On, Off or Auto there. The setting is in
 `user-lib/quake2/demo.properties`.

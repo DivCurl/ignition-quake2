@@ -16,7 +16,7 @@
 #   --signed        install the signed build; the gateway keeps refusing unsigned modules
 #   --heap MB       gateway Java heap (default 3072; a stock Ignition install has 1024)
 #   --demo          the newest showcase module (-showcase.modl) and the demo's Perspective project
-#                   (demo/project/GameDemo), then waits for the demo match and prints the two pages
+#                   (demo/project/Quake2Showcase), then waits for the demo match and prints the two pages
 #                   to open (docs/deployment.md, "The demo")
 #   -y              don't ask before deleting an existing container
 #
@@ -57,7 +57,7 @@ BASE="http://127.0.0.1:$PORT"
 
 require_docker
 modl=$(find_modl "$MODL" "$SIGNED" "$DEMO")
-PROJECT="$ROOT/demo/project/GameDemo"
+PROJECT="$ROOT/demo/project/Quake2Showcase"
 $DEMO && { [ -f "$PROJECT/project.json" ] || die "no demo project in $PROJECT (python demo/make-project.py)"; }
 if docker inspect "$NAME" >/dev/null 2>&1 && ! $YES; then
     echo "Container '$NAME' exists. It will be DELETED and recreated, with all its gateway data."
@@ -118,7 +118,7 @@ if $DEMO; then
     done
     curl -s -m 5 "$BASE/system/quake2/demo/mode" | grep -q '"on":true' || echo "WARNING: demo mode is off: $(curl -s -m 5 "$BASE/system/quake2/demo/mode")"
     echo "Demo match running after $((SECONDS - start)) s. Open, side by side in two windows:"
-    echo "  Perspective: $BASE/data/perspective/client/GameDemo/overview"
+    echo "  Perspective: $BASE/data/perspective/client/Quake2Showcase/overview"
     echo "  The game:    $BASE/system/quake2  (Join on the demo match, \"by Demo\")"
     left=$(curl -s -m 5 "$BASE/data/api/v1/trial" | sed -n 's/.*"trialSecondsLeft": *\([0-9]*\).*/\1/p' | head -1)
     [ -n "$left" ] && echo "Ignition trial: $((left / 60)) minutes left (Reset Trial on the gateway's home page gives 2 hours more)."

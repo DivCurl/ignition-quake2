@@ -104,7 +104,7 @@ EOF
 dash() {   # dash FILE CLICKS(1/0)
     cat > "$1" <<EOF
 size $2 1080
-page $BASE/data/perspective/client/GameDemo/overview
+page $BASE/data/perspective/client/Quake2Showcase/overview
 sleep 6000
 $TOASTS
 $(waitfor "m.line!=='Waiting for a player'")

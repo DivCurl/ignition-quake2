@@ -55,7 +55,7 @@ EOF
 
 cat > "$RUN/wide.txt" <<EOF
 size 1920 1080
-page $BASE/data/perspective/client/GameDemo/overview
+page $BASE/data/perspective/client/Quake2Showcase/overview
 sleep 6000
 $SYNC
 sleep 6000

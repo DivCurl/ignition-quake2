@@ -1,8 +1,8 @@
 # Copyright (C) 2026 Mike Dillmann (DivCurl)
 # GNU General Public License v3 or later; see LICENSE.
 #
-# Writes the demo's Perspective project, GameDemo, as Ignition 8.3 file-based project resources in
-# demo/project/GameDemo/ (setup-ignition-container --demo copies it to the gateway's data/projects/).
+# Writes the demo's Perspective project, Quake2Showcase, as Ignition 8.3 file-based project resources in
+# demo/project/Quake2Showcase/ (setup-ignition-container --demo copies it to the gateway's data/projects/).
 # Everything in the project is stock Perspective: views of flex and coordinate containers, labels,
 # gauges, sparklines, a time series chart, symbols, drawings, alarm status tables, buttons, a text
 # field, a table; one gateway tag change script (the Man Down toast), one popup view, and a
@@ -21,13 +21,13 @@
 # Tag bindings are indirect through the session's custom property gameProvider ("GameQuake2"),
 # so the same views read another game's provider on another port's demo gateway.
 #
-#   python demo/make-project.py            (writes demo/project/GameDemo, replacing what's there)
+#   python demo/make-project.py            (writes demo/project/Quake2Showcase, replacing what's there)
 import json
 import os
 import shutil
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(ROOT, "project", "GameDemo")
+OUT = os.path.join(ROOT, "project", "Quake2Showcase")
 PROVIDER = "GameQuake2"
 
 # ---------------------------------------------------------------- the palette
@@ -1166,7 +1166,7 @@ def main():
         shutil.rmtree(OUT)
     os.makedirs(OUT)
     with open(os.path.join(OUT, "project.json"), "w", encoding="utf-8", newline="\n") as f:
-        f.write(json.dumps({"title": "GameDemo", "description": "Ignition Quake II demo: a plant run by the game, and the game run from Perspective.",
+        f.write(json.dumps({"title": "Quake2Showcase", "description": "Ignition Quake II demo: a plant run by the game, and the game run from Perspective.",
                             "parent": "", "enabled": True, "inheritable": False}, indent=2) + "\n")
     _names.clear()
     vw("Demo/Overview", overview_view())
@@ -1208,7 +1208,7 @@ def main():
             "\twhy = system.tag.readBlocking([\"[" + PROVIDER + "]DemoPlant/Line/DownDetail\"])[0].value or \"\"\n"
             # (unicode literals: in a plain Jython string the \u escape stays as text)
             "\tpayload = {\"title\": \"MAN DOWN\", \"text\": u\"Player 1 is down%s. Line tripped.\" % ((u\": \" + why.lower()) if why else u\"\")}\n"
-            "\tfor s in system.perspective.getSessionInfo(projectFilter=\"GameDemo\"):\n"
+            "\tfor s in system.perspective.getSessionInfo(projectFilter=\"Quake2Showcase\"):\n"
             "\t\ttry:\n"
             "\t\t\tsystem.perspective.sendMessage(\"gameToast\", payload, scope=\"session\", sessionId=s.id)\n"
             "\t\texcept:\n"

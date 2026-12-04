@@ -3,7 +3,7 @@
 # GNU General Public License v3 or later; see LICENSE.
 #
 # The demo's walk-through, headless: three Chromes at once (spike/browser-client/tools/Showcase.java,
-# on the GPU). The left one is the presenter's Perspective window (GameDemo/overview at half the
+# on the GPU). The left one is the presenter's Perspective window (Quake2Showcase/overview at half the
 # screen, its compact layout), the right one the game: the start page, then the demo match, played.
 # A third takes the dashboard at 1920x1080. Each waits until the plant sees the featured player
 # (demo/state: the line no longer "Waiting for a player"), then follows one timeline: walk, a chat
@@ -43,7 +43,7 @@ PLANT="js fetch('/system/quake2/demo/state').then(r=>r.text())"
 
 cat > "$RUN/left.txt" <<EOF
 size 960 1080
-page $BASE/data/perspective/client/GameDemo/overview
+page $BASE/data/perspective/client/Quake2Showcase/overview
 sleep 9000
 shot s01.png view
 $SYNC
@@ -124,7 +124,7 @@ EOF
 
 cat > "$RUN/wide.txt" <<EOF
 size 1920 1080
-page $BASE/data/perspective/client/GameDemo/overview
+page $BASE/data/perspective/client/Quake2Showcase/overview
 sleep 6000
 $SYNC
 sleep 5500
